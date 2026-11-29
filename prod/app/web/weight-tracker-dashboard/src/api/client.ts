@@ -6,14 +6,62 @@ export const API_BASE_URL = rawBaseUrl.endsWith('/')
   : rawBaseUrl;
 
 const ERROR_CODE_MESSAGES: Record<string, string> = {
-  NO_FACE_DETECTED: 'No face detected in photo. Try a well-lit front-facing portrait.',
+  NO_FACE_DETECTED:
+    'No face detected in photo. Try a well-lit front-facing portrait.',
   MULTIPLE_FACES_DETECTED:
     'Multiple faces detected. Please upload a photo containing only one person.',
   LOW_QUALITY_FACE:
     'Face image quality is too low for enrollment. Try a clearer, higher-resolution photo.',
   INFERENCE_UNAVAILABLE:
     'Face inference service is temporarily unavailable. Please try again shortly.',
+  INVALID_CREDENTIALS: 'Invalid email or password.',
+  EMAIL_ALREADY_EXISTS: 'An account with this email address already exists.',
+  REGISTRATION_CLOSED: 'Self-registration is disabled. Contact your household admin.',
 };
+
+// In-memory JWT access token store (never persisted to localStorage).
+let currentAccessToken: string | null = null;
+
+type RefreshTokenHandler = () => Promise<string | null>;
+type AuthFailureHandler = () => void;
+
+let refreshHandler: RefreshTokenHandler | null = null;
+let authFailureHandler: AuthFailureHandler | null = null;
+let inflightRefreshPromise: Promise<string | null> | null = null;
+
+export function getAccessToken(): string | null {
+  return currentAccessToken;
+}
+
+export function setAccessToken(token: string | null): void {
+  currentAccessToken = token;
+}
+
+export function configureAuthHandlers(handlers: {
+  onRefresh?: RefreshTokenHandler | null;
+  onAuthFailure?: AuthFailureHandler | null;
+}): void {
+  if ('onRefresh' in handlers) {
+    refreshHandler = handlers.onRefresh ?? null;
+  }
+  if ('onAuthFailure' in handlers) {
+    authFailureHandler = handlers.onAuthFailure ?? null;
+  }
+}
+
+async function performDeduplicatedRefresh(): Promise<string | null> {
+  if (!refreshHandler) {
+    return null;
+  }
+  if (!inflightRefreshPromise) {
+    inflightRefreshPromise = refreshHandler()
+      .catch(() => null)
+      .finally(() => {
+        inflightRefreshPromise = null;
+      });
+  }
+  return inflightRefreshPromise;
+}
 
 export class ApiError extends Error {
   readonly status: number;
@@ -70,9 +118,13 @@ export interface RequestOptions {
   body?: unknown;
   signal?: AbortSignal;
   headers?: Record<string, string>;
+  skipAuthHeader?: boolean;
+  skipAuthRefresh?: boolean;
 }
 
-async function parseProblemDetail(response: Response): Promise<ProblemDetail | undefined> {
+async function parseProblemDetail(
+  response: Response,
+): Promise<ProblemDetail | undefined> {
   const contentType = response.headers.get('content-type') || '';
   if (
     !contentType.includes('application/json') &&
@@ -87,42 +139,93 @@ async function parseProblemDetail(response: Response): Promise<ProblemDetail | u
   }
 }
 
+function buildHeaders(
+  extraHeaders: Record<string, string> | undefined,
+  isJsonBody: boolean,
+  token: string | null,
+  skipAuthHeader: boolean,
+): Headers {
+  const headers = new Headers(extraHeaders);
+  headers.set('Accept', 'application/json, application/problem+json');
+  if (isJsonBody) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (!skipAuthHeader && token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+  return headers;
+}
+
+function isAuthEndpoint(normalizedPath: string): boolean {
+  return (
+    normalizedPath === '/auth/login' ||
+    normalizedPath === '/auth/register' ||
+    normalizedPath === '/auth/refresh' ||
+    normalizedPath === '/auth/logout'
+  );
+}
+
 export async function apiRequest<T>(
   path: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { method = 'GET', body, signal, headers: extraHeaders } = options;
+  const {
+    method = 'GET',
+    body,
+    signal,
+    headers: extraHeaders,
+    skipAuthHeader = false,
+    skipAuthRefresh = false,
+  } = options;
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const url = `${API_BASE_URL}${normalizedPath}`;
 
-  const headers = new Headers(extraHeaders);
-  headers.set('Accept', 'application/json, application/problem+json');
-
   let requestBody: BodyInit | undefined;
+  let isJsonBody = false;
   if (body instanceof FormData) {
     // Do not set Content-Type so the browser generates the multipart boundary.
     requestBody = body;
   } else if (body !== undefined) {
-    headers.set('Content-Type', 'application/json');
+    isJsonBody = true;
     requestBody = JSON.stringify(body);
   }
 
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method,
-      headers,
-      body: requestBody,
-      signal,
-    });
-  } catch (error) {
-    if (isAbortError(error)) {
-      throw error;
+  const executeFetch = async (token: string | null): Promise<Response> => {
+    const headers = buildHeaders(extraHeaders, isJsonBody, token, skipAuthHeader);
+    try {
+      return await fetch(url, {
+        method,
+        headers,
+        body: requestBody,
+        signal,
+        credentials: 'include',
+      });
+    } catch (error) {
+      if (isAbortError(error)) {
+        throw error;
+      }
+      throw new ApiError(
+        0,
+        'Unable to reach the server. Verify that the HubService API is running.',
+      );
     }
-    throw new ApiError(
-      0,
-      'Unable to reach the server. Verify that the HubService API is running.',
-    );
+  };
+
+  let response = await executeFetch(currentAccessToken);
+
+  if (
+    response.status === 401 &&
+    !skipAuthRefresh &&
+    !isAuthEndpoint(normalizedPath)
+  ) {
+    const refreshedToken = await performDeduplicatedRefresh();
+    if (refreshedToken) {
+      currentAccessToken = refreshedToken;
+      response = await executeFetch(refreshedToken);
+    } else {
+      currentAccessToken = null;
+      authFailureHandler?.();
+    }
   }
 
   if (!response.ok) {

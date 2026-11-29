@@ -1,4 +1,5 @@
-import { API_BASE_URL } from './client';
+import { createSseTicket } from './auth';
+import { API_BASE_URL, isAbortError } from './client';
 import type { LiveConnectionState, SseMeasurementEvent } from '../types/api';
 
 export interface EventStreamCallbacks {
@@ -8,6 +9,13 @@ export interface EventStreamCallbacks {
 
 const INITIAL_RETRY_MS = 2000;
 const MAX_RETRY_MS = 30000;
+
+const SUPPORTED_EVENTS = [
+  'measurement.recorded',
+  'measurement.failed',
+  'measurement.unassigned',
+  'device.status',
+] as const;
 
 function parseEventData(
   rawData: string,
@@ -25,7 +33,8 @@ function parseEventData(
 }
 
 /**
- * Opens an EventSource connection to HubService SSE stream with exponential reconnect backoff.
+ * Opens an authenticated EventSource connection to HubService SSE stream using a
+ * short-lived one-time SSE ticket, re-fetching a fresh ticket on every reconnect.
  */
 export function subscribeToMeasurementEvents(
   callbacks: EventStreamCallbacks,
@@ -36,11 +45,10 @@ export function subscribeToMeasurementEvents(
   }
 
   let eventSource: EventSource | null = null;
+  let ticketAbortController: AbortController | null = null;
   let retryTimer: number | null = null;
   let retryDelayMs = INITIAL_RETRY_MS;
   let isDisposed = false;
-
-  const streamUrl = `${API_BASE_URL}/events/stream`;
 
   const clearRetryTimer = () => {
     if (retryTimer !== null) {
@@ -49,12 +57,46 @@ export function subscribeToMeasurementEvents(
     }
   };
 
-  const connect = () => {
+  const scheduleReconnect = () => {
+    if (isDisposed) {
+      return;
+    }
+    clearRetryTimer();
+    const delay = retryDelayMs;
+    retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_MS);
+    retryTimer = window.setTimeout(() => {
+      void connect();
+    }, delay);
+  };
+
+  const connect = async () => {
     if (isDisposed) {
       return;
     }
     callbacks.onStatusChange?.('connecting');
 
+    ticketAbortController?.abort();
+    const controller = new AbortController();
+    ticketAbortController = controller;
+
+    let ticket: string;
+    try {
+      const response = await createSseTicket(controller.signal);
+      ticket = response.ticket;
+    } catch (error) {
+      if (isDisposed || isAbortError(error)) {
+        return;
+      }
+      callbacks.onStatusChange?.('disconnected');
+      scheduleReconnect();
+      return;
+    }
+
+    if (isDisposed) {
+      return;
+    }
+
+    const streamUrl = `${API_BASE_URL}/events/stream?ticket=${encodeURIComponent(ticket)}`;
     const source = new EventSource(streamUrl);
     eventSource = source;
 
@@ -76,14 +118,12 @@ export function subscribeToMeasurementEvents(
       }
     };
 
-    source.addEventListener(
-      'measurement.recorded',
-      handleNamedEvent('measurement.recorded') as EventListener,
-    );
-    source.addEventListener(
-      'measurement.failed',
-      handleNamedEvent('measurement.failed') as EventListener,
-    );
+    for (const eventType of SUPPORTED_EVENTS) {
+      source.addEventListener(
+        eventType,
+        handleNamedEvent(eventType) as EventListener,
+      );
+    }
 
     source.onmessage = (event: MessageEvent) => {
       if (isDisposed || typeof event.data !== 'string') {
@@ -92,8 +132,7 @@ export function subscribeToMeasurementEvents(
       const parsed = parseEventData(event.data, 'measurement.recorded');
       if (
         parsed &&
-        (parsed.type === 'measurement.recorded' ||
-          parsed.type === 'measurement.failed')
+        (SUPPORTED_EVENTS as readonly string[]).includes(parsed.type)
       ) {
         callbacks.onEvent(parsed);
       }
@@ -106,20 +145,17 @@ export function subscribeToMeasurementEvents(
       source.close();
       eventSource = null;
       callbacks.onStatusChange?.('disconnected');
-
-      clearRetryTimer();
-      retryTimer = window.setTimeout(() => {
-        retryDelayMs = Math.min(retryDelayMs * 2, MAX_RETRY_MS);
-        connect();
-      }, retryDelayMs);
+      scheduleReconnect();
     };
   };
 
-  connect();
+  void connect();
 
   return () => {
     isDisposed = true;
     clearRetryTimer();
+    ticketAbortController?.abort();
+    ticketAbortController = null;
     if (eventSource) {
       eventSource.close();
       eventSource = null;
