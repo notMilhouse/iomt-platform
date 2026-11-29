@@ -1,0 +1,203 @@
+menu "Smart Scale Firmware Configuration"
+
+    menu "Camera Board & Pinout"
+        choice SCALE_CAMERA_BOARD
+            prompt "ESP32-S3 Camera Board Preset"
+            default SCALE_CAMERA_BOARD_FREENOVE_S3_WROOM
+            help
+                Select the ESP32-S3 camera board pin mapping.
+
+            config SCALE_CAMERA_BOARD_FREENOVE_S3_WROOM
+                bool "Freenove ESP32-S3-WROOM-CAM"
+
+            config SCALE_CAMERA_BOARD_ESP32S3_EYE
+                bool "Espressif ESP32-S3-EYE"
+
+            config SCALE_CAMERA_BOARD_XIAO_S3_SENSE
+                bool "Seeed Studio XIAO ESP32S3 Sense"
+
+            config SCALE_CAMERA_BOARD_CUSTOM
+                bool "Custom Camera Pinout"
+        endchoice
+
+        config SCALE_CAM_PIN_PWDN
+            int "Camera PWDN GPIO (-1 if unused)"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default -1
+
+        config SCALE_CAM_PIN_RESET
+            int "Camera RESET GPIO (-1 if unused)"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default -1
+
+        config SCALE_CAM_PIN_XCLK
+            int "Camera XCLK GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 15
+
+        config SCALE_CAM_PIN_SIOD
+            int "Camera SIOD (SCCB SDA) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 4
+
+        config SCALE_CAM_PIN_SIOC
+            int "Camera SIOC (SCCB SCL) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 5
+
+        config SCALE_CAM_PIN_Y9
+            int "Camera D7 (Y9) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 16
+
+        config SCALE_CAM_PIN_Y8
+            int "Camera D6 (Y8) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 17
+
+        config SCALE_CAM_PIN_Y7
+            int "Camera D5 (Y7) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 18
+
+        config SCALE_CAM_PIN_Y6
+            int "Camera D4 (Y6) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 12
+
+        config SCALE_CAM_PIN_Y5
+            int "Camera D3 (Y5) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 10
+
+        config SCALE_CAM_PIN_Y4
+            int "Camera D2 (Y4) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 8
+
+        config SCALE_CAM_PIN_Y3
+            int "Camera D1 (Y3) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 9
+
+        config SCALE_CAM_PIN_Y2
+            int "Camera D0 (Y2) GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 11
+
+        config SCALE_CAM_PIN_VSYNC
+            int "Camera VSYNC GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 6
+
+        config SCALE_CAM_PIN_HREF
+            int "Camera HREF GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 7
+
+        config SCALE_CAM_PIN_PCLK
+            int "Camera PCLK GPIO"
+            depends on SCALE_CAMERA_BOARD_CUSTOM
+            default 13
+    endmenu
+
+    menu "HX711 Load Cell Sensor"
+        config SCALE_HX711_DOUT_GPIO
+            int "HX711 DOUT GPIO"
+            default 1
+            help
+                GPIO connected to HX711 DT/DOUT. Avoid GPIO 26-37 (Octal PSRAM) and strapping pins (0, 3, 45, 46).
+
+        config SCALE_HX711_SCK_GPIO
+            int "HX711 PD_SCK GPIO"
+            default 2
+            help
+                GPIO connected to HX711 SCK. Avoid GPIO 26-37 (Octal PSRAM) and strapping pins (0, 3, 45, 46).
+    endmenu
+
+    menu "Wi-Fi & SNTP"
+        config SCALE_WIFI_SSID
+            string "Wi-Fi Station SSID"
+            default ""
+            help
+                Default Wi-Fi SSID (may be overridden via NVS namespace 'net_cfg').
+
+        config SCALE_WIFI_PASSWORD
+            string "Wi-Fi Station Password"
+            default ""
+            help
+                Default Wi-Fi password (may be overridden via NVS namespace 'net_cfg').
+
+        config SCALE_SNTP_SERVER
+            string "SNTP Time Server"
+            default "pool.ntp.org"
+            help
+                NTP server used to synchronize the UTC clock for ISO-8601 timestamps.
+    endmenu
+
+    menu "MQTT v5 Transport & Identity"
+        config SCALE_MQTT_BROKER_URI
+            string "MQTT Broker URI"
+            default "mqtt://192.168.1.50:1883"
+            help
+                Broker URI using mqtt:// or mqtts:// scheme.
+
+        config SCALE_MQTT_USERNAME
+            string "MQTT Username"
+            default "esp32s3-scale-01"
+
+        config SCALE_MQTT_PASSWORD
+            string "MQTT Password"
+            default ""
+
+        config SCALE_DEVICE_ID
+            string "Device / Module ID"
+            default "esp32s3-scale-01"
+            help
+                Unique device identifier matching broker ACL rules.
+
+        config SCALE_CLUSTER_ID
+            string "IoMT Cluster ID"
+            default "home-main"
+            help
+                Cluster slug used when Protocol Mode is set to iomt/v1.
+
+        choice SCALE_PROTOCOL_MODE
+            prompt "MQTT Protocol Contract"
+            default SCALE_PROTOCOL_SMARTSCALE_V1
+
+            config SCALE_PROTOCOL_SMARTSCALE_V1
+                bool "smartscale/v1 (smartscale/v1/devices/{deviceId}/...)"
+
+            config SCALE_PROTOCOL_IOMT_V1
+                bool "iomt/v1 (iomt/v1/clusters/{clusterId}/modules/{deviceId}/...)"
+        endchoice
+    endmenu
+
+    menu "Local Feedback & FSM Policy"
+        config SCALE_STATUS_LED_GPIO
+            int "Status LED GPIO (-1 to disable)"
+            default 48
+
+        config SCALE_BUZZER_GPIO
+            int "Piezo Buzzer GPIO (-1 to disable)"
+            default 47
+
+        config SCALE_ENROLL_BUTTON_GPIO
+            int "Enrollment / Calibration Button GPIO (-1 to disable)"
+            default 21
+
+        config SCALE_MAX_RETRIES
+            int "Maximum Biometric Match Retries"
+            range 1 5
+            default 3
+            help
+                Maximum number of face capture and MQTT match attempts per weigh-in session.
+
+        config SCALE_ACK_TIMEOUT_MS
+            int "MQTT Ack Timeout (ms)"
+            range 1000 30000
+            default 10000
+    endmenu
+
+endmenu
