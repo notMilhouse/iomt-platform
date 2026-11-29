@@ -1,0 +1,246 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://smartscale.local/schemas/iomt-module-manifest.v1.schema.json",
+  "title": "IoMT Edge Module Manifest",
+  "description": "Declarative hardware, identity, sensor, and transport specification for an ESP32-S3 or simulator IoMT edge module.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "clusterId",
+    "moduleId",
+    "targetBoard",
+    "transport",
+    "identity",
+    "sensors"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "enum": ["1.0"],
+      "default": "1.0",
+      "description": "Manifest schema version."
+    },
+    "clusterId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "description": "Logical cluster slug (home, room, ward, or triage zone)."
+    },
+    "moduleId": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,63}$",
+      "description": "Unique edge module identifier matching the MQTT device username."
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100,
+      "description": "Optional human-readable label displayed in the fleet dashboard."
+    },
+    "targetBoard": {
+      "type": "string",
+      "enum": [
+        "esp32s3_freenove_cam",
+        "esp32s3_eye",
+        "esp32s3_xiao_sense",
+        "esp32s3_devkitc",
+        "simulator_host"
+      ],
+      "description": "Hardware board preset controlling ESP-IDF target, flash/PSRAM config, and default pinouts."
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["protocol", "tls", "brokerUri"],
+      "properties": {
+        "protocol": {
+          "type": "string",
+          "enum": ["mqtt5", "mqtt311"],
+          "description": "MQTT wire protocol version."
+        },
+        "contract": {
+          "type": "string",
+          "enum": ["iomt/v1", "smartscale/v1"],
+          "default": "iomt/v1",
+          "description": "Topic and payload contract namespace."
+        },
+        "tls": {
+          "type": "boolean",
+          "description": "Enable TLS 1.3 encryption (MQTTS)."
+        },
+        "brokerUri": {
+          "type": "string",
+          "pattern": "^mqtts?://.+",
+          "description": "MQTT broker URI (e.g. mqtts://192.168.1.50:8883)."
+        },
+        "caCertPath": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Relative or absolute path to the CA certificate embedded or mounted for TLS verification."
+        },
+        "qos": {
+          "type": "integer",
+          "enum": [0, 1],
+          "default": 1,
+          "description": "Default publish/subscribe QoS level."
+        },
+        "keepaliveSeconds": {
+          "type": "integer",
+          "minimum": 10,
+          "maximum": 300,
+          "default": 60
+        }
+      }
+    },
+    "identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modality"],
+      "properties": {
+        "modality": {
+          "type": "string",
+          "enum": [
+            "face_embedding",
+            "fingerprint_template",
+            "rfid_badge",
+            "manual_pin"
+          ],
+          "description": "Primary identity assertion modality."
+        },
+        "engine": {
+          "type": "string",
+          "enum": [
+            "esp_dl_mobilefacenet",
+            "face_core_insightface",
+            "r503_uart_fingerprint",
+            "rc522_spi_rfid",
+            "pn532_i2c_nfc",
+            "keypad_pin"
+          ],
+          "description": "Driver or on-device inference engine backing the primary identity modality."
+        },
+        "modelVersion": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Biometric embedding model identifier (e.g. espdl:mfn_s8:v1)."
+        },
+        "cameraPinout": {
+          "type": "string",
+          "enum": [
+            "freenove_esp32s3_wroom",
+            "esp32s3_eye",
+            "xiao_esp32s3_sense"
+          ],
+          "description": "Camera DVP pinout profile for face_embedding modules."
+        },
+        "maxRetries": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10,
+          "default": 3
+        },
+        "fallback": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["modality", "engine"],
+          "properties": {
+            "modality": {
+              "type": "string",
+              "enum": [
+                "face_embedding",
+                "fingerprint_template",
+                "rfid_badge",
+                "manual_pin"
+              ]
+            },
+            "engine": {
+              "type": "string",
+              "enum": [
+                "esp_dl_mobilefacenet",
+                "face_core_insightface",
+                "r503_uart_fingerprint",
+                "rc522_spi_rfid",
+                "pn532_i2c_nfc",
+                "keypad_pin"
+              ]
+            },
+            "bus": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": ["spi", "i2c", "uart"]
+                },
+                "csGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+                "sckGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+                "mosiGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+                "misoGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+                "rstGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+                "sdaGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+                "sclGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+                "i2cAddress": { "type": "string", "pattern": "^0x[0-9a-fA-F]{2}$" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sensors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["driver"],
+        "properties": {
+          "driver": {
+            "type": "string",
+            "enum": [
+              "hx711_scale",
+              "max30102_spo2",
+              "mlx90614_temp",
+              "omron_ble_bp",
+              "glucometer_ble"
+            ],
+            "description": "ESP-IDF or simulator sensor driver component name."
+          },
+          "metrics": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "WEIGHT_KG",
+                "BMI",
+                "BODY_FAT_PCT",
+                "BP_SYS_MMHG",
+                "BP_DIA_MMHG",
+                "GLUCOSE_MG_DL",
+                "SPO2_PCT",
+                "HEART_RATE_BPM",
+                "TEMP_C"
+              ]
+            }
+          },
+          "doutGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+          "sckGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+          "sdaGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+          "sclGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+          "i2cAddress": { "type": "string", "pattern": "^0x[0-9a-fA-F]{2}$" },
+          "samplingRateHz": { "type": "number", "exclusiveMinimum": 0 },
+          "stabilizationToleranceKg": { "type": "number", "exclusiveMinimum": 0 },
+          "stabilizationSamples": { "type": "integer", "minimum": 1 }
+        }
+      }
+    },
+    "feedback": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "statusLedGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+        "buzzerGpio": { "type": "integer", "minimum": 0, "maximum": 48 },
+        "enrollButtonGpio": { "type": "integer", "minimum": 0, "maximum": 48 }
+      }
+    }
+  }
+}

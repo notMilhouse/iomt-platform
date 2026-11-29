@@ -17,10 +17,15 @@ from simulator.config import SimulatorConfig
 from simulator.models import (
     EdgeState,
     FailedAck,
+    IomtIdentityAssertion,
+    IomtMetricItem,
+    IomtUnprofiledTelemetryPayload,
     ProfiledAck,
     UnprofiledMeasurementPayload,
+    UnprofiledPayload,
     WeighInOutcome,
     format_utc_timestamp,
+    parse_extra_metric,
 )
 from simulator.mqtt_client import MqttTransportProtocol
 
@@ -101,6 +106,45 @@ class EdgeWeighInFSM:
     def _elapsed_ms(self, started: float) -> int:
         return max(0, int(round((self._clock_fn() - started) * 1000)))
 
+    def _build_unprofiled_payload(
+        self,
+        *,
+        correlation_id: str,
+        attempt: int,
+        weight_kg: float,
+        measured_at: str,
+        extraction: ExtractionResult,
+    ) -> UnprofiledPayload:
+        embedding_list = [float(value) for value in extraction.embedding.tolist()]
+        if self._config.protocol_mode == "iomt":
+            metrics = [
+                IomtMetricItem(type="WEIGHT_KG", value=weight_kg, unit="kg"),
+                *(parse_extra_metric(spec) for spec in self._config.extra_metrics),
+            ]
+            return IomtUnprofiledTelemetryPayload(
+                correlation_id=correlation_id,
+                cluster_id=self._config.cluster_id,
+                module_id=self._config.device_id,
+                attempt=attempt,
+                measured_at=measured_at,
+                identity=IomtIdentityAssertion(
+                    modality="face_embedding",
+                    model_version=extraction.model_version,
+                    vector=embedding_list,
+                ),
+                metrics=metrics,
+            )
+
+        return UnprofiledMeasurementPayload(
+            correlation_id=correlation_id,
+            device_id=self._config.device_id,
+            attempt=attempt,
+            weight_kg=weight_kg,
+            measured_at=measured_at,
+            model_version=extraction.model_version,
+            embedding=embedding_list,
+        )
+
     def run_weigh_in(self) -> WeighInOutcome:
         """Execute a complete weigh-in cycle including optional identification retries."""
         started = self._clock_fn()
@@ -160,14 +204,12 @@ class EdgeWeighInFSM:
                     )
 
                 last_bbox = extraction.face_bbox
-                payload = UnprofiledMeasurementPayload(
+                payload = self._build_unprofiled_payload(
                     correlation_id=correlation_id,
-                    device_id=self._config.device_id,
                     attempt=attempt,
                     weight_kg=weight_kg,
                     measured_at=measured_at,
-                    model_version=extraction.model_version,
-                    embedding=[float(value) for value in extraction.embedding.tolist()],
+                    extraction=extraction,
                 )
 
                 self._transition(
@@ -181,14 +223,15 @@ class EdgeWeighInFSM:
                 )
 
                 if isinstance(ack, ProfiledAck):
+                    resolved_weight = ack.weight_kg if ack.weight_kg is not None else weight_kg
                     self._transition(
                         EdgeState.IDLE,
-                        f"Matched {ack.profile_name} ({ack.weight_kg:.2f} kg)",
+                        f"Matched {ack.profile_name} ({resolved_weight:.2f} kg)",
                     )
                     return WeighInOutcome(
                         status="profiled",
                         correlation_id=correlation_id,
-                        weight_kg=ack.weight_kg,
+                        weight_kg=resolved_weight,
                         attempts=attempt,
                         elapsed_ms=self._elapsed_ms(started),
                         profile_id=ack.profile_id,

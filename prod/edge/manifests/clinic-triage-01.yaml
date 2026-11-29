@@ -1,0 +1,67 @@
+# Declarative IoMT Edge Module Manifest — Clinical Multi-Sensor Triage Station
+# Target: ESP32-S3-WROOM-CAM + HX711 Scale + MAX30102 SpO2 + MLX90614 IR Thermometer
+# Identity: Primary on-device facial recognition with RC522 RFID badge fallback
+
+schemaVersion: "1.0"
+clusterId: clinic-triage-a
+moduleId: esp32s3-triage-01
+displayName: Clinic Triage Station A1
+targetBoard: esp32s3_freenove_cam
+
+transport:
+  protocol: mqtt5
+  contract: iomt/v1
+  tls: true
+  brokerUri: mqtts://triage-broker.clinic.local:8883
+  caCertPath: ../../fog/certs/ca.crt
+  qos: 1
+  keepaliveSeconds: 60
+
+identity:
+  modality: face_embedding
+  engine: esp_dl_mobilefacenet
+  modelVersion: espdl:mfn_s8:v1
+  cameraPinout: freenove_esp32s3_wroom
+  maxRetries: 3
+  fallback:
+    modality: rfid_badge
+    engine: rc522_spi_rfid
+    bus:
+      type: spi
+      csGpio: 41
+      sckGpio: 42
+      mosiGpio: 39
+      misoGpio: 40
+      rstGpio: 38
+
+sensors:
+  - driver: hx711_scale
+    metrics:
+      - WEIGHT_KG
+    doutGpio: 1
+    sckGpio: 2
+    samplingRateHz: 10
+    stabilizationToleranceKg: 0.05
+    stabilizationSamples: 10
+
+  - driver: max30102_spo2
+    metrics:
+      - SPO2_PCT
+      - HEART_RATE_BPM
+    sdaGpio: 14
+    sclGpio: 44
+    i2cAddress: "0x57"
+    samplingRateHz: 100
+
+  - driver: mlx90614_temp
+    metrics:
+      - TEMP_C
+    sdaGpio: 14
+    sclGpio: 44
+    i2cAddress: "0x5A"
+    samplingRateHz: 4
+
+feedback:
+  statusLedGpio: 48
+  buzzerGpio: 47
+  enrollButtonGpio: 21

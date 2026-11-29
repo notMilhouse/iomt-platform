@@ -12,7 +12,14 @@ import paho.mqtt.client as mqtt
 import pytest
 
 from simulator.config import SimulatorConfig
-from simulator.models import FailedAck, ProfiledAck, UnprofiledMeasurementPayload
+from simulator.models import (
+    FailedAck,
+    IomtIdentityAssertion,
+    IomtMetricItem,
+    IomtUnprofiledTelemetryPayload,
+    ProfiledAck,
+    UnprofiledMeasurementPayload,
+)
 from simulator.mqtt_client import SmartScaleMqttClient
 
 
@@ -38,6 +45,7 @@ class FakePahoClient:
         self.connect_reason_code = connect_reason_code
         self.auto_connect = auto_connect
         self.credentials: tuple[str, str] | None = None
+        self.tls_ca_certs: str | None = None
         self.reconnect_delay: tuple[int, int] | None = None
         self.will: dict[str, Any] | None = None
         self.subscriptions: list[Any] = []
@@ -51,6 +59,9 @@ class FakePahoClient:
 
     def username_pw_set(self, username: str, password: str | None = None) -> None:
         self.credentials = (username, password or "")
+
+    def tls_set(self, ca_certs: str | None = None, **_kwargs: Any) -> None:
+        self.tls_ca_certs = ca_certs
 
     def reconnect_delay_set(self, min_delay: int = 1, max_delay: int = 120) -> None:
         self.reconnect_delay = (min_delay, max_delay)
@@ -129,7 +140,9 @@ def test_client_configures_credentials_lwt_and_birth_status() -> None:
     lwt_body = json.loads(fake.will["payload"])
     assert lwt_body["deviceId"] == "sim-webcam-01"
     assert lwt_body["deviceType"] == "simulator"
+    assert lwt_body["firmwareVersion"] == "sim-1.0.0"
     assert lwt_body["status"] == "offline"
+    assert fake.tls_ca_certs is None
 
     client.connect(timeout=2.0)
 
@@ -310,3 +323,133 @@ def test_wait_for_response_timeout_and_malformed_payload_resilience() -> None:
 
     ack = client.wait_for_response(corr_id, timeout=0.05)
     assert ack is None
+
+
+def test_client_configures_tls_ca_cert_when_provided(tmp_path) -> None:
+    ca_cert = tmp_path / "ca.crt"
+    ca_cert.write_text("-----BEGIN CERTIFICATE-----\nTEST\n-----END CERTIFICATE-----\n")
+
+    config = SimulatorConfig(
+        mqtt_host="broker.local",
+        mqtt_port=8883,
+        tls_ca_cert=ca_cert,
+        device_id="sim-webcam-01",
+    )
+    fake = FakePahoClient()
+    client = SmartScaleMqttClient(config, client=fake)
+
+    assert fake.tls_ca_certs == str(ca_cert)
+    client.connect(timeout=1.0)
+    assert fake.connect_args == ("broker.local", 8883, 60)
+    client.disconnect()
+
+
+def test_iomt_protocol_topics_status_payload_and_telemetry_publish() -> None:
+    config = SimulatorConfig(
+        mqtt_host="broker.local",
+        mqtt_port=8883,
+        device_id="sim-triage-01",
+        protocol_mode="iomt",
+        cluster_id="clinic-triage-a",
+    )
+    fake = FakePahoClient()
+    client = SmartScaleMqttClient(config, client=fake)
+
+    assert (
+        client.unprofiled_topic
+        == "iomt/v1/clusters/clinic-triage-a/modules/sim-triage-01/telemetry/unprofiled"
+    )
+    assert (
+        client.profiled_topic
+        == "iomt/v1/clusters/clinic-triage-a/modules/sim-triage-01/telemetry/profiled"
+    )
+    assert (
+        client.failed_topic
+        == "iomt/v1/clusters/clinic-triage-a/modules/sim-triage-01/telemetry/failed"
+    )
+    assert (
+        client.status_topic
+        == "iomt/v1/clusters/clinic-triage-a/modules/sim-triage-01/status"
+    )
+
+    assert fake.will is not None
+    assert fake.will["topic"] == client.status_topic
+    lwt = json.loads(fake.will["payload"])
+    assert lwt["clusterId"] == "clinic-triage-a"
+    assert lwt["moduleId"] == "sim-triage-01"
+    assert lwt["deviceType"] == "simulator"
+    assert lwt["firmwareVersion"] == "sim-1.0.0"
+    assert lwt["status"] == "offline"
+
+    client.connect(timeout=1.0)
+    assert fake.subscriptions == [
+        [
+            ("iomt/v1/clusters/clinic-triage-a/modules/sim-triage-01/telemetry/profiled", 1),
+            ("iomt/v1/clusters/clinic-triage-a/modules/sim-triage-01/telemetry/failed", 1),
+        ]
+    ]
+    birth = json.loads(fake.published[0]["payload"])
+    assert birth["status"] == "online"
+    assert birth["clusterId"] == "clinic-triage-a"
+    assert birth["moduleId"] == "sim-triage-01"
+    assert birth["deviceType"] == "simulator"
+    assert birth["firmwareVersion"] == "sim-1.0.0"
+
+    payload = IomtUnprofiledTelemetryPayload(
+        correlation_id="corr-iomt-42",
+        cluster_id="clinic-triage-a",
+        module_id="sim-triage-01",
+        attempt=1,
+        measured_at="2026-11-28T20:15:30.120Z",
+        identity=IomtIdentityAssertion(
+            modality="face_embedding",
+            model_version="buffalo_s:w600k_mbf:v1",
+            vector=[0.02] * 512,
+        ),
+        metrics=[
+            IomtMetricItem(type="WEIGHT_KG", value=78.65, unit="kg"),
+            IomtMetricItem(type="SPO2_PCT", value=98.5, unit="%"),
+        ],
+    )
+    client.publish_unprofiled(payload)
+
+    telemetry_pub = fake.published[-1]
+    assert telemetry_pub["topic"] == client.unprofiled_topic
+    assert telemetry_pub["qos"] == 1
+    assert telemetry_pub["retain"] is False
+    wire = json.loads(telemetry_pub["payload"])
+    assert wire["schemaVersion"] == "2.0"
+    assert wire["clusterId"] == "clinic-triage-a"
+    assert wire["moduleId"] == "sim-triage-01"
+    assert wire["metrics"] == [
+        {"type": "WEIGHT_KG", "value": 78.65, "unit": "kg"},
+        {"type": "SPO2_PCT", "value": 98.5, "unit": "%"},
+    ]
+
+    fake.on_message(
+        fake,
+        None,
+        _FakeMessage(
+            topic=client.profiled_topic,
+            payload=json.dumps(
+                {
+                    "schemaVersion": "2.0",
+                    "correlationId": "corr-iomt-42",
+                    "moduleId": "sim-triage-01",
+                    "measurementId": "m-iomt-42",
+                    "profileId": "p-1",
+                    "profileName": "Gabriel",
+                    "weightKg": 78.65,
+                    "cosineDistance": 0.21,
+                    "recordedAt": "2026-11-28T20:15:30.310Z",
+                }
+            ).encode(),
+        ),
+    )
+
+    ack = client.wait_for_response("corr-iomt-42", timeout=1.0)
+    assert isinstance(ack, ProfiledAck)
+    assert ack.device_id == "sim-triage-01"
+    assert ack.profile_name == "Gabriel"
+    client.disconnect()
+

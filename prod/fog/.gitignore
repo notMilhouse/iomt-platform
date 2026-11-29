@@ -1,0 +1,10 @@
+# Generated TLS certificates and private keys must never be committed
+*.key
+*.crt
+*.csr
+*.srl
+*.pem
+*.p12
+*.jks
+certs/*
+!certs/.gitkeep

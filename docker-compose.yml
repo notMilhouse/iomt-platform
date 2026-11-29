@@ -23,6 +23,7 @@ services:
     image: eclipse-mosquitto:2.0
     restart: unless-stopped
     environment:
+      MQTT_TLS_ENABLED: ${MQTT_TLS_ENABLED:-false}
       MQTT_HUB_USER: ${MQTT_HUB_USER:-hub-service}
       MQTT_HUB_PASS: ${MQTT_HUB_PASS:-change_me_hub_mqtt_password}
       MQTT_DEVICE_USER: ${MQTT_DEVICE_USER:-sim-webcam-01}
@@ -31,10 +32,12 @@ services:
       MQTT_HEALTH_PASS: ${MQTT_HEALTH_PASS:-change_me_health_mqtt_password}
     ports:
       - "${MQTT_PORT:-1883}:1883"
+      - "${MQTT_TLS_PORT:-8883}:8883"
     volumes:
       - ./prod/fog/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
       - ./prod/fog/acl.conf:/mosquitto/config/acl.conf:ro
       - ./prod/fog/init-auth.sh:/mosquitto/config/init-auth.sh:ro
+      - ./prod/fog/certs:/mosquitto/certs:ro
       - mosquitto_data:/mosquitto/data
     entrypoint: ["/bin/sh", "/mosquitto/config/init-auth.sh"]
     healthcheck:
@@ -100,6 +103,10 @@ services:
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
       BIOMETRICS_MAX_COSINE_DISTANCE: ${BIOMETRICS_MAX_COSINE_DISTANCE:-0.45}
       BIOMETRICS_ACTIVE_MODEL_VERSION: ${BIOMETRICS_ACTIVE_MODEL_VERSION:-buffalo_s:w600k_mbf:v1}
+      BIOMETRICS_MAX_RETRIES_BEFORE_QUEUE: ${BIOMETRICS_MAX_RETRIES_BEFORE_QUEUE:-3}
+      JWT_SECRET: ${JWT_SECRET:-change_me_to_a_long_random_256_bit_secret_key_for_jwt_signing_0123456789}
+      AUTH_OPEN_REGISTRATION: ${AUTH_OPEN_REGISTRATION:-true}
+      AUTH_COOKIE_SECURE: ${AUTH_COOKIE_SECURE:-false}
     ports:
       - "${HUB_PORT:-8080}:8080"
     depends_on:

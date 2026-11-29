@@ -1,35 +1,40 @@
-"""MQTT v5 transport client implementing the smartscale/v1 edge contract."""
+"""MQTT v5 transport client implementing smartscale/v1 and iomt/v1 edge contracts."""
 
 from __future__ import annotations
 
 import logging
 import threading
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from typing import Any, Literal, Protocol
 
 import paho.mqtt.client as mqtt
 from pydantic import ValidationError
 
-from simulator.config import SimulatorConfig
+from simulator.config import ProtocolMode, SimulatorConfig
 from simulator.models import (
+    DEVICE_TYPE,
+    FIRMWARE_VERSION,
     DeviceStatusPayload,
     FailedAck,
+    IomtStatusPayload,
     ProfiledAck,
     UnprofiledMeasurementPayload,
+    UnprofiledPayload,
     format_utc_timestamp,
 )
 
 logger = logging.getLogger(__name__)
 
 TOPIC_NAMESPACE: str = "smartscale/v1/devices"
+IOMT_TOPIC_NAMESPACE: str = "iomt/v1/clusters"
 AckResponse = ProfiledAck | FailedAck
 
 
 class MqttTransportProtocol(Protocol):
     """Minimal transport interface consumed by the edge weigh-in FSM."""
 
-    def publish_unprofiled(self, payload: UnprofiledMeasurementPayload) -> None:
-        """Publish an unprofiled measurement event with QoS 1."""
+    def publish_unprofiled(self, payload: UnprofiledPayload) -> None:
+        """Publish an unprofiled measurement or telemetry event with QoS 1."""
         ...
 
     def wait_for_response(self, correlation_id: str, timeout: float) -> AckResponse | None:
@@ -44,7 +49,7 @@ class _PendingAck:
 
 
 class SmartScaleMqttClient:
-    """Thread-safe Paho MQTT v5 client for a virtual smart scale edge node."""
+    """Thread-safe Paho MQTT v5 client for smartscale/v1 and iomt/v1 edge modules."""
 
     def __init__(
         self,
@@ -54,6 +59,8 @@ class SmartScaleMqttClient:
     ) -> None:
         self._config = config
         self._device_id = config.device_id
+        self._protocol_mode: ProtocolMode = config.protocol_mode
+        self._cluster_id = config.cluster_id
         self._lock = threading.Lock()
         self._pending: dict[str, _PendingAck] = {}
         self._connected_event = threading.Event()
@@ -65,27 +72,49 @@ class SmartScaleMqttClient:
 
     @property
     def device_id(self) -> str:
-        """Return the configured edge device identifier."""
+        """Return the configured edge device/module identifier."""
         return self._device_id
 
     @property
+    def protocol_mode(self) -> ProtocolMode:
+        """Return the active MQTT topic contract ('smartscale' or 'iomt')."""
+        return self._protocol_mode
+
+    @property
+    def cluster_id(self) -> str:
+        """Return the configured IoMT cluster identifier."""
+        return self._cluster_id
+
+    @property
+    def _iomt_prefix(self) -> str:
+        return f"{IOMT_TOPIC_NAMESPACE}/{self._cluster_id}/modules/{self._device_id}"
+
+    @property
     def unprofiled_topic(self) -> str:
-        """Topic for publishing unprofiled measurements."""
+        """Topic for publishing unprofiled measurements or telemetry."""
+        if self._protocol_mode == "iomt":
+            return f"{self._iomt_prefix}/telemetry/unprofiled"
         return f"{TOPIC_NAMESPACE}/{self._device_id}/measurements/unprofiled"
 
     @property
     def profiled_topic(self) -> str:
-        """Topic for receiving matched measurement confirmations."""
+        """Topic for receiving matched telemetry confirmations."""
+        if self._protocol_mode == "iomt":
+            return f"{self._iomt_prefix}/telemetry/profiled"
         return f"{TOPIC_NAMESPACE}/{self._device_id}/measurements/profiled"
 
     @property
     def failed_topic(self) -> str:
         """Topic for receiving identification failure notifications."""
+        if self._protocol_mode == "iomt":
+            return f"{self._iomt_prefix}/telemetry/failed"
         return f"{TOPIC_NAMESPACE}/{self._device_id}/measurements/failed"
 
     @property
     def status_topic(self) -> str:
         """Retained topic for online presence and Last Will & Testament."""
+        if self._protocol_mode == "iomt":
+            return f"{self._iomt_prefix}/status"
         return f"{TOPIC_NAMESPACE}/{self._device_id}/status"
 
     @property
@@ -100,16 +129,35 @@ class SmartScaleMqttClient:
             protocol=mqtt.MQTTv5,
         )
 
+    def _build_status_payload(self, status: Literal["online", "offline"]) -> str:
+        timestamp = format_utc_timestamp()
+        if self._protocol_mode == "iomt":
+            return IomtStatusPayload(
+                cluster_id=self._cluster_id,
+                module_id=self._device_id,
+                device_type=DEVICE_TYPE,
+                firmware_version=FIRMWARE_VERSION,
+                status=status,
+                timestamp=timestamp,
+            ).to_mqtt_json()
+        return DeviceStatusPayload(
+            device_id=self._device_id,
+            device_type=DEVICE_TYPE,
+            firmware_version=FIRMWARE_VERSION,
+            status=status,
+            timestamp=timestamp,
+        ).to_mqtt_json()
+
     def _configure_client(self) -> None:
         self._client.username_pw_set(self._config.mqtt_username, self._config.mqtt_password)
+        if self._config.tls_ca_cert is not None:
+            ca_path = str(self._config.tls_ca_cert)
+            self._client.tls_set(ca_certs=ca_path)
+            logger.info("Configured MQTT TLS with CA certificate '%s'", ca_path)
+
         self._client.reconnect_delay_set(min_delay=1, max_delay=30)
 
-        lwt_payload = DeviceStatusPayload(
-            device_id=self._device_id,
-            device_type="simulator",
-            status="offline",
-            timestamp=format_utc_timestamp(),
-        ).to_mqtt_json()
+        lwt_payload = self._build_status_payload("offline")
         self._client.will_set(
             self.status_topic,
             payload=lwt_payload,
@@ -126,11 +174,14 @@ class SmartScaleMqttClient:
         self._connected_event.clear()
         self._connect_error = None
 
+        scheme = "mqtts" if self._config.tls_ca_cert is not None else "mqtt"
         logger.info(
-            "Connecting to MQTT broker %s:%d as device '%s'",
+            "Connecting to %s://%s:%d as '%s' (protocol=%s)",
+            scheme,
             self._config.mqtt_host,
             self._config.mqtt_port,
             self._device_id,
+            self._protocol_mode,
         )
         self._client.connect(self._config.mqtt_host, self._config.mqtt_port, keepalive=60)
         self._client.loop_start()
@@ -150,12 +201,7 @@ class SmartScaleMqttClient:
         """Publish an offline presence status and cleanly disconnect from the broker."""
         try:
             if self._is_connected:
-                offline_payload = DeviceStatusPayload(
-                    device_id=self._device_id,
-                    device_type="simulator",
-                    status="offline",
-                    timestamp=format_utc_timestamp(),
-                ).to_mqtt_json()
+                offline_payload = self._build_status_payload("offline")
                 info = self._client.publish(
                     self.status_topic,
                     payload=offline_payload,
@@ -181,8 +227,8 @@ class SmartScaleMqttClient:
     def __exit__(self, exc_type: Any, exc_val: Any, exc_tb: Any) -> None:
         self.disconnect()
 
-    def publish_unprofiled(self, payload: UnprofiledMeasurementPayload) -> None:
-        """Register correlation slot and publish an unprofiled measurement (QoS 1)."""
+    def publish_unprofiled(self, payload: UnprofiledPayload) -> None:
+        """Register correlation slot and publish unprofiled telemetry (QoS 1)."""
         pending = _PendingAck()
         with self._lock:
             self._pending[payload.correlation_id] = pending
@@ -200,15 +246,26 @@ class SmartScaleMqttClient:
                 if self._pending.get(payload.correlation_id) is pending:
                     del self._pending[payload.correlation_id]
             raise RuntimeError(
-                f"Failed to publish unprofiled measurement (MQTT rc={rc})."
+                f"Failed to publish unprofiled telemetry (MQTT rc={rc})."
             )
 
-        logger.info(
-            "Published unprofiled measurement correlationId=%s attempt=%d weightKg=%.2f",
-            payload.correlation_id,
-            payload.attempt,
-            payload.weight_kg,
-        )
+        if isinstance(payload, UnprofiledMeasurementPayload):
+            logger.info(
+                "Published smartscale/v1 measurement correlationId=%s attempt=%d weightKg=%.2f",
+                payload.correlation_id,
+                payload.attempt,
+                payload.weight_kg,
+            )
+        else:
+            logger.info(
+                "Published iomt/v1 telemetry correlationId=%s cluster=%s module=%s "
+                "attempt=%d metrics=%d",
+                payload.correlation_id,
+                payload.cluster_id,
+                payload.module_id,
+                payload.attempt,
+                len(payload.metrics),
+            )
 
     def wait_for_response(self, correlation_id: str, timeout: float) -> AckResponse | None:
         """Wait up to ``timeout`` seconds for a matching profiled or failed acknowledgement."""
@@ -250,12 +307,7 @@ class SmartScaleMqttClient:
         self._connect_error = None
         client.subscribe([(self.profiled_topic, 1), (self.failed_topic, 1)])
 
-        birth_payload = DeviceStatusPayload(
-            device_id=self._device_id,
-            device_type="simulator",
-            status="online",
-            timestamp=format_utc_timestamp(),
-        ).to_mqtt_json()
+        birth_payload = self._build_status_payload("online")
         client.publish(self.status_topic, payload=birth_payload, qos=1, retain=True)
         logger.info("Connected to MQTT broker and subscribed to device ack topics.")
         self._connected_event.set()

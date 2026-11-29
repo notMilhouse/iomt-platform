@@ -17,8 +17,10 @@ from simulator.fsm import EdgeWeighInFSM, generate_weight_kg
 from simulator.models import (
     EdgeState,
     FailedAck,
+    IomtUnprofiledTelemetryPayload,
     ProfiledAck,
-    UnprofiledMeasurementPayload,
+    UnprofiledPayload,
+    parse_extra_metric,
 )
 
 
@@ -57,10 +59,10 @@ class FakeMqttTransport:
 
     def __init__(self, responses: list[ProfiledAck | FailedAck | None]) -> None:
         self._responses = list(responses)
-        self.published: list[UnprofiledMeasurementPayload] = []
+        self.published: list[UnprofiledPayload] = []
         self.wait_calls: list[tuple[str, float]] = []
 
-    def publish_unprofiled(self, payload: UnprofiledMeasurementPayload) -> None:
+    def publish_unprofiled(self, payload: UnprofiledPayload) -> None:
         self.published.append(payload)
 
     def wait_for_response(
@@ -429,4 +431,120 @@ def test_cli_resolve_config_layers_flags_over_env(monkeypatch: pytest.MonkeyPatc
     assert config.fixed_weight_kg == 82.5
     assert config.max_retries == 2
     assert args.headless is True
+
+
+def test_parse_extra_metric_valid_and_invalid_specs() -> None:
+    spo2 = parse_extra_metric("spo2_pct:98.5:%")
+    assert spo2.type == "SPO2_PCT"
+    assert spo2.value == pytest.approx(98.5)
+    assert spo2.unit == "%"
+
+    temp = parse_extra_metric("TEMP_C:36.6:C")
+    assert temp.type == "TEMP_C"
+    assert temp.value == pytest.approx(36.6)
+    assert temp.unit == "C"
+
+    invalid_specs = (
+        "SPO2_PCT:98.5",
+        "SPO2_PCT:notanumber:%",
+        ":98.5:%",
+        "SPO2_PCT:98.5:",
+        "A:nan:%",
+    )
+    for bad_spec in invalid_specs:
+        with pytest.raises(ValueError):
+            parse_extra_metric(bad_spec)
+
+
+def test_config_rejects_malformed_extra_metric() -> None:
+    with pytest.raises(ValidationError):
+        SimulatorConfig(extra_metrics=["INVALID_SPEC"])
+
+
+def test_cli_resolve_config_supports_iomt_cluster_extra_metrics_and_tls(tmp_path) -> None:
+    from simulator.cli import build_argument_parser, resolve_config
+
+    ca_file = tmp_path / "ca.crt"
+    ca_file.write_text("dummy-ca")
+
+    parser = build_argument_parser()
+    args = parser.parse_args(
+        [
+            "--protocol",
+            "iomt",
+            "--cluster-id",
+            "clinic-triage-a",
+            "--tls-ca-cert",
+            str(ca_file),
+            "--broker-port",
+            "8883",
+            "--extra-metric",
+            "SPO2_PCT:98.5:%",
+            "--extra-metric",
+            "TEMP_C:36.7:C",
+        ]
+    )
+    config = resolve_config(args)
+
+    assert config.protocol_mode == "iomt"
+    assert config.cluster_id == "clinic-triage-a"
+    assert config.tls_ca_cert == ca_file
+    assert config.mqtt_port == 8883
+    assert config.extra_metrics == ["SPO2_PCT:98.5:%", "TEMP_C:36.7:C"]
+
+
+def test_fsm_iomt_protocol_publishes_v2_envelope_with_extra_metrics() -> None:
+    config = SimulatorConfig(
+        device_id="sim-triage-01",
+        protocol_mode="iomt",
+        cluster_id="clinic-triage-a",
+        fixed_weight_kg=78.65,
+        extra_metrics=["SPO2_PCT:98.5:%", "TEMP_C:36.6:C"],
+    )
+    extractor = FakeExtractor([_extraction_result(7)])
+    ack = ProfiledAck(
+        schemaVersion="2.0",
+        correlationId="corr-iomt",
+        moduleId="sim-triage-01",
+        measurementId="m-iomt-1",
+        profileId="p-iomt-1",
+        profileName="Gabriel",
+        weightKg=78.65,
+        cosineDistance=0.18,
+        recordedAt="2026-11-28T20:15:30.310Z",
+    )
+    transport = FakeMqttTransport([ack])
+
+    fsm = EdgeWeighInFSM(
+        config=config,
+        extractor=extractor,
+        mqtt_client=transport,
+        frame_provider=_dummy_frame,
+        now_fn=lambda: datetime(2026, 11, 28, 20, 15, 30, 120000, tzinfo=UTC),
+    )
+
+    outcome = fsm.run_weigh_in()
+
+    assert outcome.is_success
+    assert outcome.profile_name == "Gabriel"
+    assert outcome.weight_kg == 78.65
+    assert len(transport.published) == 1
+    payload = transport.published[0]
+    assert isinstance(payload, IomtUnprofiledTelemetryPayload)
+
+    wire = json.loads(payload.to_mqtt_json())
+    assert wire["schemaVersion"] == "2.0"
+    assert wire["clusterId"] == "clinic-triage-a"
+    assert wire["moduleId"] == "sim-triage-01"
+    assert wire["attempt"] == 1
+    assert wire["measuredAt"] == "2026-11-28T20:15:30.120Z"
+    assert wire["identity"]["modality"] == "face_embedding"
+    assert wire["identity"]["modelVersion"] == MODEL_VERSION
+    assert len(wire["identity"]["vector"]) == 512
+    assert wire["metrics"] == [
+        {"type": "WEIGHT_KG", "value": 78.65, "unit": "kg"},
+        {"type": "SPO2_PCT", "value": 98.5, "unit": "%"},
+        {"type": "TEMP_C", "value": 36.6, "unit": "C"},
+    ]
+
 

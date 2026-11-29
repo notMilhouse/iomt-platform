@@ -51,7 +51,34 @@ def build_argument_parser() -> argparse.ArgumentParser:
     parser.add_argument("--broker-port", dest="mqtt_port", type=int, help="MQTT broker port")
     parser.add_argument("--username", dest="mqtt_username", help="Device MQTT username")
     parser.add_argument("--password", dest="mqtt_password", help="Device MQTT password")
-    parser.add_argument("--device-id", dest="device_id", help="Edge device identifier")
+    parser.add_argument("--device-id", dest="device_id", help="Edge device/module identifier")
+    parser.add_argument(
+        "--protocol",
+        dest="protocol_mode",
+        choices=("smartscale", "iomt"),
+        default=None,
+        help="MQTT protocol contract: smartscale (smartscale/v1) or iomt (iomt/v1)",
+    )
+    parser.add_argument(
+        "--cluster-id",
+        dest="cluster_id",
+        default=None,
+        help="Logical cluster identifier for iomt/v1 topics (default: home-main)",
+    )
+    parser.add_argument(
+        "--tls-ca-cert",
+        dest="tls_ca_cert",
+        type=Path,
+        default=None,
+        help="Path to CA certificate PEM file to enable MQTTS/TLS",
+    )
+    parser.add_argument(
+        "--extra-metric",
+        dest="extra_metrics",
+        action="append",
+        default=None,
+        help="Additional IoMT metric in TYPE:VALUE:UNIT format (repeatable, e.g. SPO2_PCT:98.5:%%)",
+    )
     parser.add_argument("--camera", dest="camera_index", type=int, help="OpenCV camera index")
     parser.add_argument(
         "--min-weight",
@@ -123,6 +150,10 @@ def resolve_config(args: argparse.Namespace) -> SimulatorConfig:
         "mqtt_username": args.mqtt_username,
         "mqtt_password": args.mqtt_password,
         "device_id": args.device_id,
+        "protocol_mode": args.protocol_mode,
+        "cluster_id": args.cluster_id,
+        "tls_ca_cert": args.tls_ca_cert,
+        "extra_metrics": args.extra_metrics,
         "camera_index": args.camera_index,
         "min_weight_kg": args.min_weight_kg,
         "max_weight_kg": args.max_weight_kg,
@@ -254,9 +285,15 @@ def _run_headless(
         extractor = FaceExtractor()
 
         with SmartScaleMqttClient(config) as mqtt_client:
+            scheme = "mqtts" if config.tls_ca_cert is not None else "mqtt"
+            cluster_suffix = (
+                f" (iomt/v1 cluster={config.cluster_id})"
+                if config.protocol_mode == "iomt"
+                else " (smartscale/v1)"
+            )
             console.print(
-                f"[green]Connected[/green] to mqtt://{config.mqtt_host}:{config.mqtt_port} "
-                f"as [bold]{config.device_id}[/bold]"
+                f"[green]Connected[/green] to {scheme}://{config.mqtt_host}:{config.mqtt_port} "
+                f"as [bold]{config.device_id}[/bold]{cluster_suffix}"
             )
 
             def _on_state(state: EdgeState, detail: str) -> None:
@@ -307,9 +344,16 @@ def _run_interactive(config: SimulatorConfig, console: Console) -> int:
         extractor = FaceExtractor()
 
         with SmartScaleMqttClient(config) as mqtt_client:
+            scheme = "mqtts" if config.tls_ca_cert is not None else "mqtt"
+            protocol_line = (
+                f"Protocol: iomt/v1 (cluster={config.cluster_id})\n"
+                if config.protocol_mode == "iomt"
+                else "Protocol: smartscale/v1\n"
+            )
             console.print(
                 Panel(
-                    f"Broker: mqtt://{config.mqtt_host}:{config.mqtt_port}\n"
+                    f"Broker: {scheme}://{config.mqtt_host}:{config.mqtt_port}\n"
+                    f"{protocol_line}"
                     f"Device ID: {config.device_id}\n"
                     f"Camera: #{config.camera_index}\n"
                     "Controls: SPACE / ENTER to weigh in | Q to quit",

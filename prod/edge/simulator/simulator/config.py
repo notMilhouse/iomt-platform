@@ -1,12 +1,16 @@
-"""Runtime configuration for the Smart Scale Webcam Edge Client."""
+"""Runtime configuration for the Smart Scale & IoMT Edge Client."""
 
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from pydantic import AliasChoices, Field, model_validator
+from pydantic import AliasChoices, Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+from simulator.models import parse_extra_metric
+
+ProtocolMode = Literal["smartscale", "iomt"]
 
 
 class SimulatorConfig(BaseSettings):
@@ -41,6 +45,23 @@ class SimulatorConfig(BaseSettings):
         default="sim-webcam-01",
         min_length=1,
         validation_alias=AliasChoices("DEVICE_ID", "device_id"),
+    )
+    protocol_mode: ProtocolMode = Field(
+        default="smartscale",
+        validation_alias=AliasChoices("PROTOCOL_MODE", "MQTT_PROTOCOL_MODE", "protocol_mode"),
+    )
+    cluster_id: str = Field(
+        default="home-main",
+        min_length=1,
+        validation_alias=AliasChoices("CLUSTER_ID", "cluster_id"),
+    )
+    tls_ca_cert: Path | None = Field(
+        default=None,
+        validation_alias=AliasChoices("TLS_CA_CERT", "MQTT_TLS_CA_CERT", "tls_ca_cert"),
+    )
+    extra_metrics: list[str] = Field(
+        default_factory=list,
+        validation_alias=AliasChoices("EXTRA_METRICS", "extra_metrics"),
     )
     camera_index: int = Field(
         default=0,
@@ -77,6 +98,13 @@ class SimulatorConfig(BaseSettings):
         ge=0.0,
         validation_alias=AliasChoices("RETRY_DELAY_SECONDS", "retry_delay_seconds"),
     )
+
+    @field_validator("extra_metrics")
+    @classmethod
+    def _validate_extra_metrics(cls, values: list[str]) -> list[str]:
+        for spec in values:
+            parse_extra_metric(spec)
+        return values
 
     @model_validator(mode="after")
     def _validate_weight_bounds(self) -> SimulatorConfig:

@@ -2,7 +2,11 @@
 set -eu
 
 PASSWD_FILE="/mosquitto/data/passwd"
-CONFIG_FILE="/mosquitto/config/mosquitto.conf"
+BASE_CONFIG_FILE="/mosquitto/config/mosquitto.conf"
+RUNTIME_CONFIG_FILE="/tmp/mosquitto.runtime.conf"
+TLS_CA_FILE="/mosquitto/certs/ca.crt"
+TLS_CERT_FILE="/mosquitto/certs/mosquitto.crt"
+TLS_KEY_FILE="/mosquitto/certs/mosquitto.key"
 
 : "${MQTT_HUB_USER:?MQTT_HUB_USER must be set}"
 : "${MQTT_HUB_PASS:?MQTT_HUB_PASS must be set}"
@@ -24,4 +28,25 @@ if [ "$(id -u)" -eq 0 ]; then
     chown mosquitto:mosquitto "$PASSWD_FILE" /mosquitto/data
 fi
 
-exec /usr/sbin/mosquitto -c "$CONFIG_FILE"
+# Generate runtime Mosquitto configuration from the base file
+cp "$BASE_CONFIG_FILE" "$RUNTIME_CONFIG_FILE"
+
+if [ "${MQTT_TLS_ENABLED:-false}" = "true" ]; then
+    if [ -f "$TLS_CERT_FILE" ] && [ -f "$TLS_KEY_FILE" ] && [ -f "$TLS_CA_FILE" ]; then
+        cat >> "$RUNTIME_CONFIG_FILE" <<EOF
+
+# Optional MQTTS/TLS 1.3 listener (enabled via MQTT_TLS_ENABLED=true)
+listener 8883
+protocol mqtt
+cafile ${TLS_CA_FILE}
+certfile ${TLS_CERT_FILE}
+keyfile ${TLS_KEY_FILE}
+tls_version tlsv1.3
+EOF
+        echo "[init-auth] Enabled MQTTS TLS 1.3 listener on port 8883."
+    else
+        echo "[init-auth] WARNING: MQTT_TLS_ENABLED=true but TLS certs were not found under /mosquitto/certs; starting TCP listener on port 1883 only." >&2
+    fi
+fi
+
+exec /usr/sbin/mosquitto -c "$RUNTIME_CONFIG_FILE"
