@@ -107,3 +107,6 @@ tcc/
 - [04-face-inference-service.md](./04-face-inference-service.md) — Shared `face-core` module, ONNX/InsightFace pipeline, FastAPI contract, and error semantics.
 - [05-web-dashboard.md](./05-web-dashboard.md) — Vite + React + TypeScript architecture, UI/UX workflows, charting, and real-time updates.
 - [06-fog-and-edge-layer.md](./06-fog-and-edge-layer.md) — Mosquitto configuration, edge FSM contract, Python webcam simulator, and ESP32-S3 hardware target.
+- [07-security-and-auth.md](./07-security-and-auth.md) — JWT authentication, RBAC, household scoping, SSE tickets, MQTTS, and Nginx HTTPS.
+- [08-iomt-modules-clusters.md](./08-iomt-modules-clusters.md) — Device registry, unassigned review queue, modality/sensor abstraction, `iomt/v1` clusters, manifest builder, and pluggable Cassandra storage.
+- [09-esp32-s3-firmware.md](./09-esp32-s3-firmware.md) — Unified ESP32-S3-CAM firmware, HX711 linear calibration, partitions, and 100% on-device `esp-dl` inference.
