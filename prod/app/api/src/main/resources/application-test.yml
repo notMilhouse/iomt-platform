@@ -1,0 +1,7 @@
+spring:
+  jpa:
+    show-sql: false
+
+app:
+  mqtt:
+    enabled: false

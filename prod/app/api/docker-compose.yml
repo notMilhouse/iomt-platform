@@ -1,4 +1,5 @@
-# HubService API - prod/app/api/docker-compose.yml
+# API Services - prod/app/api/docker-compose.yml
+version: '3.8'
 
 services:
   hub-service:
@@ -7,26 +8,32 @@ services:
       dockerfile: Dockerfile
     container_name: hub_service
     environment:
-      SPRING_DATASOURCE_URL: ${SPRING_DATASOURCE_URL:-jdbc:postgresql://profile_measurements:5432/profile_measurements}
-      SPRING_DATASOURCE_USERNAME: ${SPRING_DATASOURCE_USERNAME:-tcc}
-      SPRING_DATASOURCE_PASSWORD: ${SPRING_DATASOURCE_PASSWORD:-tcc}
-      APP_INFERENCE_BASE_URL: ${APP_INFERENCE_BASE_URL:-http://face-inference:8000}
-      APP_BIOMETRICS_MAX_COSINE_DISTANCE: ${APP_BIOMETRICS_MAX_COSINE_DISTANCE:-0.45}
-      APP_MQTT_ENABLED: ${APP_MQTT_ENABLED:-true}
-      APP_MQTT_BROKER_URL: ${APP_MQTT_BROKER_URL:-tcp://mqtt_broker:1883}
-      APP_MQTT_CLIENT_ID: ${APP_MQTT_CLIENT_ID:-hub-service}
-      APP_CORS_ALLOWED_ORIGINS: ${APP_CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      DATABASE_URL: jdbc:postgresql://profile_measurements:5432/profile_measurements
+      DATABASE_USERNAME: ${DATABASE_USERNAME:-tcc}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-tcc}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://profile_measurements:5432/profile_measurements
+      SPRING_DATASOURCE_USERNAME: tcc
+      SPRING_DATASOURCE_PASSWORD: tcc
+      SERVER_PORT: 8080
+
     ports:
       - "${API_PORT:-8080}:8080"
+    volumes:
+      - api_uploads:/app/uploads
     networks:
       - tcc
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
-      interval: 15s
-      timeout: 5s
-      retries: 5
-      start_period: 30s
+      test: [ "CMD", "curl", "-f", "http://localhost:8080/actuator/health" ]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  api_uploads:
+    driver: local
+    name: hub_services_uploads
 
 networks:
   tcc:

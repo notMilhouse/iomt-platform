@@ -2,15 +2,9 @@ package org.tcc.api.infrastructure.persistence.entity
 
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
-import jakarta.persistence.FetchType
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
-import jakarta.persistence.JoinColumn
-import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
-import org.hibernate.annotations.OnDelete
-import org.hibernate.annotations.OnDeleteAction
+import org.tcc.api.domain.measurement.Measurement
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -19,21 +13,46 @@ import java.util.UUID
 @Table(name = "profile_measurement")
 class MeasurementJPAEntity(
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    @Column(name = "id", columnDefinition = "uuid", nullable = false)
-    var id: UUID? = null,
+    @Column(name = "id", nullable = false, updatable = false)
+    val id: UUID,
 
-    @Column(name = "weight_value", precision = 5, scale = 2, nullable = false)
-    var weightValue: BigDecimal,
+    @Column(name = "profile_id", nullable = false)
+    val profileId: UUID,
 
-    @Column(name = "measured_at")
-    var measuredAt: Instant = Instant.now(),
+    @Column(name = "weight_value", nullable = false, precision = 5, scale = 2)
+    val weightValue: BigDecimal,
 
-    @Column(name = "recorded_at")
-    var recordedAt: Instant = Instant.now(),
+    @Column(name = "source_device_id", length = 64)
+    val sourceDeviceId: String?,
 
-    @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    @JoinColumn(name = "profile_id", nullable = false)
-    var profile: ProfileJPAEntity
-)
+    @Column(name = "match_distance")
+    val matchDistance: Float?,
+
+    @Column(name = "measured_at", nullable = false)
+    val measuredAt: Instant,
+
+    @Column(name = "recorded_at", nullable = false, updatable = false)
+    val recordedAt: Instant
+) {
+    fun toDomain(): Measurement = Measurement(
+        id = id,
+        profileId = profileId,
+        weightKg = weightValue,
+        sourceDeviceId = sourceDeviceId,
+        matchDistance = matchDistance,
+        measuredAt = measuredAt,
+        recordedAt = recordedAt
+    )
+
+    companion object {
+        fun fromDomain(measurement: Measurement): MeasurementJPAEntity = MeasurementJPAEntity(
+            id = measurement.id,
+            profileId = measurement.profileId,
+            weightValue = measurement.weightKg,
+            sourceDeviceId = measurement.sourceDeviceId,
+            matchDistance = measurement.matchDistance,
+            measuredAt = measurement.measuredAt,
+            recordedAt = measurement.recordedAt
+        )
+    }
+}

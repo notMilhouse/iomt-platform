@@ -1,54 +1,127 @@
 package org.tcc.api.infrastructure.api
 
+import jakarta.validation.ConstraintViolationException
+import org.slf4j.LoggerFactory
 import org.springframework.http.HttpStatus
-import org.springframework.http.ResponseEntity
+import org.springframework.http.ProblemDetail
 import org.springframework.http.converter.HttpMessageNotReadableException
 import org.springframework.web.bind.MethodArgumentNotValidException
 import org.springframework.web.bind.MissingServletRequestParameterException
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
+import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
-import org.tcc.api.infrastructure.inference.EmbeddingExtractionException
-
-data class ApiErrorResponse(
-    val code: String,
-    val message: String
-)
+import org.tcc.api.domain.exception.FaceExtractionException
+import org.tcc.api.domain.exception.InferenceServiceUnavailableException
+import org.tcc.api.domain.exception.PayloadTooLargeException
+import org.tcc.api.domain.exception.ResourceNotFoundException
+import java.net.URI
 
 @RestControllerAdvice
 class GlobalExceptionHandler {
 
+    private val logger = LoggerFactory.getLogger(javaClass)
+
     @ExceptionHandler(MethodArgumentNotValidException::class)
-    fun handleValidationException(ex: MethodArgumentNotValidException): ResponseEntity<ApiErrorResponse> {
-        val message = ex.bindingResult.fieldErrors
-            .joinToString("; ") { "${it.field}: ${it.defaultMessage}" }
-            .ifBlank { "Request validation failed" }
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ApiErrorResponse(code = "VALIDATION_ERROR", message = message))
+    fun handleValidation(ex: MethodArgumentNotValidException): ProblemDetail {
+        val fieldErrors = ex.bindingResult.fieldErrors.associate {
+            it.field to (it.defaultMessage ?: "Invalid value")
+        }
+        return ProblemDetail.forStatusAndDetail(
+            HttpStatus.BAD_REQUEST,
+            "One or more request fields failed validation."
+        ).apply {
+            title = "Validation Failed"
+            type = URI.create("urn:smartscale:error:validation-failed")
+            setProperty("errors", fieldErrors)
+        }
+    }
+
+    @ExceptionHandler(ConstraintViolationException::class)
+    fun handleConstraintViolation(ex: ConstraintViolationException): ProblemDetail {
+        val errors = ex.constraintViolations.associate {
+            it.propertyPath.toString() to it.message
+        }
+        return ProblemDetail.forStatusAndDetail(
+            HttpStatus.BAD_REQUEST,
+            "Request constraint violation."
+        ).apply {
+            title = "Constraint Violation"
+            type = URI.create("urn:smartscale:error:validation-failed")
+            setProperty("errors", errors)
+        }
     }
 
     @ExceptionHandler(
         IllegalArgumentException::class,
-        MissingServletRequestParameterException::class,
-        MissingServletRequestPartException::class,
+        HttpMessageNotReadableException::class,
         MethodArgumentTypeMismatchException::class,
-        HttpMessageNotReadableException::class
+        MissingServletRequestPartException::class,
+        MissingServletRequestParameterException::class
     )
-    fun handleBadRequest(ex: Exception): ResponseEntity<ApiErrorResponse> {
-        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
-            .body(ApiErrorResponse(code = "BAD_REQUEST", message = ex.message ?: "Invalid request"))
+    fun handleBadRequest(ex: Exception): ProblemDetail {
+        val detail = when (ex) {
+            is HttpMessageNotReadableException -> "Malformed JSON or incompatible field value in request body."
+            is MethodArgumentTypeMismatchException -> "Invalid value for parameter '${ex.name}'."
+            else -> ex.message ?: "Invalid request."
+        }
+        return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, detail).apply {
+            title = "Bad Request"
+            type = URI.create("urn:smartscale:error:bad-request")
+        }
     }
 
-    @ExceptionHandler(NoSuchElementException::class)
-    fun handleNotFound(ex: NoSuchElementException): ResponseEntity<ApiErrorResponse> {
-        return ResponseEntity.status(HttpStatus.NOT_FOUND)
-            .body(ApiErrorResponse(code = "NOT_FOUND", message = ex.message ?: "Resource not found"))
-    }
+    @ExceptionHandler(ResourceNotFoundException::class)
+    fun handleNotFound(ex: ResourceNotFoundException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.NOT_FOUND,
+            ex.message ?: "Requested resource was not found."
+        ).apply {
+            title = "Resource Not Found"
+            type = URI.create("urn:smartscale:error:not-found")
+        }
 
-    @ExceptionHandler(EmbeddingExtractionException::class)
-    fun handleInferenceError(ex: EmbeddingExtractionException): ResponseEntity<ApiErrorResponse> {
-        return ResponseEntity.status(ex.statusCode)
-            .body(ApiErrorResponse(code = ex.errorCode, message = ex.message))
+    @ExceptionHandler(MaxUploadSizeExceededException::class, PayloadTooLargeException::class)
+    fun handlePayloadTooLarge(ex: Exception): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.PAYLOAD_TOO_LARGE,
+            ex.message ?: "Uploaded file exceeds the maximum allowed size of 10 MB."
+        ).apply {
+            title = "Payload Too Large"
+            type = URI.create("urn:smartscale:error:payload-too-large")
+        }
+
+    @ExceptionHandler(FaceExtractionException::class)
+    fun handleFaceExtraction(ex: FaceExtractionException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.UNPROCESSABLE_ENTITY,
+            ex.message ?: "Unable to extract a valid facial embedding from the uploaded image."
+        ).apply {
+            title = "Face Extraction Failed"
+            type = URI.create("urn:smartscale:error:face-extraction-failed")
+            setProperty("errorCode", ex.errorCode)
+        }
+
+    @ExceptionHandler(InferenceServiceUnavailableException::class)
+    fun handleInferenceUnavailable(ex: InferenceServiceUnavailableException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            ex.message ?: "Face inference service is currently unavailable."
+        ).apply {
+            title = "Inference Service Unavailable"
+            type = URI.create("urn:smartscale:error:inference-unavailable")
+        }
+
+    @ExceptionHandler(Exception::class)
+    fun handleUnexpected(ex: Exception): ProblemDetail {
+        logger.error("Unhandled exception in REST controller", ex)
+        return ProblemDetail.forStatusAndDetail(
+            HttpStatus.INTERNAL_SERVER_ERROR,
+            "An unexpected internal server error occurred."
+        ).apply {
+            title = "Internal Server Error"
+            type = URI.create("urn:smartscale:error:internal-error")
+        }
     }
 }

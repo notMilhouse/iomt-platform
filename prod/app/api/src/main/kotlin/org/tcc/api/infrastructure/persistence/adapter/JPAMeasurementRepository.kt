@@ -1,64 +1,77 @@
 package org.tcc.api.infrastructure.persistence.adapter
 
+import jakarta.persistence.criteria.Predicate
+import org.springframework.data.domain.PageRequest
+import org.springframework.data.domain.Sort
+import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Component
 import org.tcc.api.domain.measurement.Measurement
+import org.tcc.api.domain.measurement.MeasurementPage
 import org.tcc.api.domain.measurement.MeasurementRepository
 import org.tcc.api.infrastructure.persistence.entity.MeasurementJPAEntity
 import org.tcc.api.infrastructure.persistence.jpa.SpringDataMeasurementRepository
-import org.tcc.api.infrastructure.persistence.jpa.SpringDataProfileRepository
+import java.time.Instant
 import java.util.UUID
 
 @Component
 class JPAMeasurementRepository(
-    private val springDataRepository: SpringDataMeasurementRepository,
-    private val profileRepository: SpringDataProfileRepository
+    private val springDataRepository: SpringDataMeasurementRepository
 ) : MeasurementRepository {
 
     override fun save(measurement: Measurement): Measurement {
-        val profileEntity = profileRepository.findById(measurement.profileId)
-            .orElseThrow { NoSuchElementException("Profile not found with id: ${measurement.profileId}") }
+        val saved = springDataRepository.save(MeasurementJPAEntity.fromDomain(measurement))
+        return saved.toDomain()
+    }
 
-        val entity = MeasurementJPAEntity(
-            id = null,
-            weightValue = measurement.weightValue,
-            measuredAt = measurement.measuredAt,
-            recordedAt = measurement.recordedAt,
-            profile = profileEntity
+    override fun findById(id: UUID): Measurement? =
+        springDataRepository.findById(id).map { it.toDomain() }.orElse(null)
+
+    override fun findByProfileId(profileId: UUID, from: Instant?, to: Instant?): List<Measurement> {
+        val spec = buildFilterSpecification(profileId, from, to)
+        val sort = Sort.by(Sort.Direction.DESC, "measuredAt")
+        return springDataRepository.findAll(spec, sort).map { it.toDomain() }
+    }
+
+    override fun findAll(
+        profileId: UUID?,
+        from: Instant?,
+        to: Instant?,
+        page: Int,
+        size: Int
+    ): MeasurementPage {
+        val spec = buildFilterSpecification(profileId, from, to)
+        val pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "measuredAt"))
+        val result = springDataRepository.findAll(spec, pageable)
+        return MeasurementPage(
+            items = result.content.map { it.toDomain() },
+            page = result.number,
+            size = result.size,
+            totalElements = result.totalElements
         )
-
-        val savedEntity = springDataRepository.save(entity)
-        return savedEntity.toDomain()
     }
 
-    override fun findById(id: UUID): Measurement? {
-        return springDataRepository.findById(id)
-            .map { it.toDomain() }
-            .orElse(null)
+    override fun existsById(id: UUID): Boolean =
+        springDataRepository.existsById(id)
+
+    override fun deleteById(id: UUID) {
+        springDataRepository.deleteById(id)
     }
 
-    override fun findByProfileId(profileId: UUID): List<Measurement> {
-        return springDataRepository.findByProfileIdOrderByMeasuredAtDesc(profileId)
-            .map { it.toDomain() }
-    }
-
-    override fun findAll(): List<Measurement> {
-        return springDataRepository.findAll().map { it.toDomain() }
-    }
-
-    override fun deleteById(id: UUID): Boolean {
-        return if (springDataRepository.existsById(id)) {
-            springDataRepository.deleteById(id)
-            true
-        } else {
-            false
+    private fun buildFilterSpecification(
+        profileId: UUID?,
+        from: Instant?,
+        to: Instant?
+    ): Specification<MeasurementJPAEntity> = Specification { root, _, cb ->
+        val predicates = mutableListOf<Predicate>()
+        if (profileId != null) {
+            predicates += cb.equal(root.get<UUID>("profileId"), profileId)
         }
+        if (from != null) {
+            predicates += cb.greaterThanOrEqualTo(root.get("measuredAt"), from)
+        }
+        if (to != null) {
+            predicates += cb.lessThanOrEqualTo(root.get("measuredAt"), to)
+        }
+        cb.and(*predicates.toTypedArray())
     }
-
-    private fun MeasurementJPAEntity.toDomain() = Measurement(
-        id = requireNotNull(this.id) { "Persisted measurement entity has null id" },
-        profileId = requireNotNull(this.profile.id) { "Associated profile has null id" },
-        weightValue = this.weightValue,
-        measuredAt = this.measuredAt,
-        recordedAt = this.recordedAt
-    )
 }

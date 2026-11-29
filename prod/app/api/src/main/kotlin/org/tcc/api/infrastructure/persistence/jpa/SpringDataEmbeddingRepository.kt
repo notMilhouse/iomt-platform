@@ -9,40 +9,49 @@ import java.util.UUID
 
 interface EmbeddingMatchProjection {
     fun getProfileId(): UUID
-    fun getDistance(): Double
+    fun getProfileName(): String
+    fun getCosineDistance(): Double
 }
 
 @Repository
 interface SpringDataEmbeddingRepository : JpaRepository<EmbeddingJPAEntity, UUID> {
-    fun findByProfileId(profileId: UUID): List<EmbeddingJPAEntity>
+
+    fun findByProfileIdOrderByCreatedAtDesc(profileId: UUID): List<EmbeddingJPAEntity>
 
     @Query(
         value = """
-            SELECT profile_id AS profileId,
-                   (embedding <=> CAST(:queryVector AS vector)) AS distance
-            FROM profile_embedding
-            WHERE (embedding <=> CAST(:queryVector AS vector)) <= :maxDistance
-            ORDER BY distance ASC
+            SELECT
+                pe.profile_id AS profileId,
+                p.name AS profileName,
+                CAST(pe.embedding <=> CAST(:queryVector AS vector) AS double precision) AS cosineDistance
+            FROM profile_embedding pe
+            JOIN profile p ON p.id = pe.profile_id
+            WHERE pe.model_version = :modelVersion
+              AND (pe.embedding <=> CAST(:queryVector AS vector)) <= :maxDistance
+            ORDER BY cosineDistance ASC
             LIMIT 1
         """,
         nativeQuery = true
     )
-    fun findBestMatchWithinDistance(
+    fun findClosestMatch(
         @Param("queryVector") queryVector: String,
+        @Param("modelVersion") modelVersion: String,
         @Param("maxDistance") maxDistance: Double
     ): EmbeddingMatchProjection?
 
     @Query(
         value = """
-            SELECT profile_id AS profileId,
-                   (embedding <=> CAST(:queryVector AS vector)) AS distance
-            FROM profile_embedding
-            ORDER BY distance ASC
+            SELECT
+                CAST(pe.embedding <=> CAST(:queryVector AS vector) AS double precision) AS cosineDistance
+            FROM profile_embedding pe
+            WHERE pe.model_version = :modelVersion
+            ORDER BY cosineDistance ASC
             LIMIT 1
         """,
         nativeQuery = true
     )
-    fun findNearest(
-        @Param("queryVector") queryVector: String
-    ): EmbeddingMatchProjection?
+    fun findBestDistance(
+        @Param("queryVector") queryVector: String,
+        @Param("modelVersion") modelVersion: String
+    ): Double?
 }

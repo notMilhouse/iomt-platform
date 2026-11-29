@@ -1,18 +1,54 @@
 package org.tcc.api.domain.profile
 
+import java.time.Instant
 import java.util.UUID
 
 data class Profile(
-    val id: UUID = UUID.randomUUID(),
-    val name: String
+    val id: UUID,
+    val name: String,
+    val createdAt: Instant,
+    val updatedAt: Instant
 ) {
     init {
-        require(name.isNotBlank()) { "Profile name cannot be blank" }
-        require(name.length <= 100) { "Profile name cannot exceed 100 characters" }
+        validateName(name)
+        require(name == name.trim()) { "Profile name must not have leading or trailing whitespace." }
     }
 
-    fun updateDetails(name: String): Profile {
-        val trimmed = name.trim()
-        return copy(name = trimmed)
+    fun rename(rawName: String, now: Instant = Instant.now()): Profile {
+        val normalized = normalizeName(rawName)
+        return copy(name = normalized, updatedAt = now)
+    }
+
+    companion object {
+        const val MAX_NAME_LENGTH = 100
+
+        fun create(rawName: String, now: Instant = Instant.now()): Profile {
+            val normalized = normalizeName(rawName)
+            return Profile(
+                id = UUID.randomUUID(),
+                name = normalized,
+                createdAt = now,
+                updatedAt = now
+            )
+        }
+
+        private fun normalizeName(rawName: String): String {
+            val trimmed = rawName.trim()
+            validateName(trimmed)
+            return trimmed
+        }
+
+        private fun validateName(value: String) {
+            require(value.isNotBlank()) { "Profile name must not be blank." }
+            require(value.length <= MAX_NAME_LENGTH) {
+                "Profile name must not exceed $MAX_NAME_LENGTH characters."
+            }
+        }
     }
 }
+
+data class ProfileSummary(
+    val profile: Profile,
+    val embeddingCount: Long,
+    val measurementCount: Long
+)

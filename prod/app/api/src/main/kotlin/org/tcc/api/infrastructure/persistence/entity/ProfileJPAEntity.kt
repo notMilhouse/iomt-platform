@@ -1,29 +1,42 @@
 package org.tcc.api.infrastructure.persistence.entity
 
-import jakarta.persistence.CascadeType
 import jakarta.persistence.Column
 import jakarta.persistence.Entity
-import jakarta.persistence.GeneratedValue
-import jakarta.persistence.GenerationType
 import jakarta.persistence.Id
-import jakarta.persistence.OneToMany
 import jakarta.persistence.Table
+import org.tcc.api.domain.profile.Profile
+import java.time.Instant
 import java.util.UUID
 
 @Entity
 @Table(name = "profile")
 class ProfileJPAEntity(
     @Id
-    @GeneratedValue(strategy = GenerationType.UUID)
-    @Column(name = "id", columnDefinition = "uuid")
-    var id: UUID? = null,
+    @Column(name = "id", nullable = false, updatable = false)
+    val id: UUID,
 
     @Column(name = "name", nullable = false, length = 100)
     var name: String,
 
-    @OneToMany(mappedBy = "profile", cascade = [CascadeType.ALL], orphanRemoval = true)
-    val measurements: MutableList<MeasurementJPAEntity> = mutableListOf(),
+    @Column(name = "created_at", nullable = false, updatable = false)
+    val createdAt: Instant,
 
-    @OneToMany(mappedBy = "profile", cascade = [CascadeType.ALL], orphanRemoval = true)
-    val embeddings: MutableList<EmbeddingJPAEntity> = mutableListOf()
-)
+    @Column(name = "updated_at", nullable = false)
+    var updatedAt: Instant
+) {
+    fun toDomain(): Profile = Profile(
+        id = id,
+        name = name,
+        createdAt = createdAt,
+        updatedAt = updatedAt
+    )
+
+    companion object {
+        fun fromDomain(profile: Profile): ProfileJPAEntity = ProfileJPAEntity(
+            id = profile.id,
+            name = profile.name,
+            createdAt = profile.createdAt,
+            updatedAt = profile.updatedAt
+        )
+    }
+}

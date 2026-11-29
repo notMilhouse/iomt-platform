@@ -1,4 +1,4 @@
-# syntax=docker/dockerfile:1
+# Multi-stage build for HubService (Kotlin / Spring Boot on JVM 21)
 
 FROM eclipse-temurin:21-jdk-jammy AS build
 
@@ -13,7 +13,7 @@ RUN chmod +x gradlew && ./gradlew dependencies --no-daemon
 
 COPY src src
 
-RUN ./gradlew bootJar --no-daemon -x test
+RUN ./gradlew bootJar --no-daemon
 
 FROM eclipse-temurin:21-jre-jammy AS runtime
 
@@ -21,17 +21,19 @@ WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system appuser \
-    && useradd --system --gid appuser appuser
+    && rm -rf /var/lib/apt/lists/*
 
-COPY --from=build --chown=appuser:appuser /app/build/libs/*.jar app.jar
+RUN groupadd -r appuser && useradd -r -g appuser appuser
+
+COPY --from=build /app/build/libs/*.jar app.jar
+
+RUN chown appuser:appuser app.jar
 
 USER appuser
 
 EXPOSE 8080
 
-HEALTHCHECK --interval=15s --timeout=5s --start-period=30s --retries=5 \
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
     CMD curl -f http://localhost:8080/actuator/health || exit 1
 
 ENV JAVA_OPTS="-Xmx512m -Xms256m -XX:+UseContainerSupport -XX:MaxRAMPercentage=75.0"

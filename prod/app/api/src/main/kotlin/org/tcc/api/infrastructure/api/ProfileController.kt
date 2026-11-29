@@ -1,5 +1,7 @@
 package org.tcc.api.infrastructure.api
 
+import io.swagger.v3.oas.annotations.Operation
+import io.swagger.v3.oas.annotations.tags.Tag
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
@@ -19,44 +21,42 @@ import java.util.UUID
 
 @RestController
 @RequestMapping("/api/profiles")
+@Tag(name = "Profiles", description = "User profile management")
 class ProfileController(
     private val profileService: ProfileService
 ) {
 
     @PostMapping
-    fun createProfile(@Valid @RequestBody request: CreateProfileRequest): ResponseEntity<ProfileResponse> {
+    @Operation(summary = "Create a new profile")
+    fun createProfile(
+        @Valid @RequestBody request: CreateProfileRequest
+    ): ResponseEntity<ProfileResponse> {
         val profile = profileService.createProfile(request)
         return ResponseEntity.status(HttpStatus.CREATED).body(profile)
     }
 
     @GetMapping
-    fun getAllProfiles(): ResponseEntity<List<ProfileResponse>> {
-        return ResponseEntity.ok(profileService.getAllProfiles())
-    }
+    @Operation(summary = "List all profiles with embedding and measurement counts")
+    fun listProfiles(): ResponseEntity<List<ProfileResponse>> =
+        ResponseEntity.ok(profileService.listProfiles())
 
     @GetMapping("/{id}")
-    fun getProfileById(@PathVariable id: UUID): ResponseEntity<ProfileResponse> {
-        val profile = profileService.getProfileById(id)
-        return profile?.let { ResponseEntity.ok(it) }
-            ?: ResponseEntity.notFound().build()
-    }
+    @Operation(summary = "Get a profile by ID")
+    fun getProfile(@PathVariable id: UUID): ResponseEntity<ProfileResponse> =
+        ResponseEntity.ok(profileService.getProfile(id))
 
     @PutMapping("/{id}")
+    @Operation(summary = "Update a profile's display name")
     fun updateProfile(
         @PathVariable id: UUID,
         @Valid @RequestBody request: UpdateProfileRequest
-    ): ResponseEntity<ProfileResponse> {
-        val profile = profileService.updateProfile(id, request)
-        return profile?.let { ResponseEntity.ok(it) }
-            ?: ResponseEntity.notFound().build()
-    }
+    ): ResponseEntity<ProfileResponse> =
+        ResponseEntity.ok(profileService.updateProfile(id, request))
 
     @DeleteMapping("/{id}")
+    @Operation(summary = "Delete a profile and cascade associated embeddings and measurements")
     fun deleteProfile(@PathVariable id: UUID): ResponseEntity<Void> {
-        return if (profileService.deleteProfile(id)) {
-            ResponseEntity.noContent().build()
-        } else {
-            ResponseEntity.notFound().build()
-        }
+        profileService.deleteProfile(id)
+        return ResponseEntity.noContent().build()
     }
 }

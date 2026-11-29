@@ -1,82 +1,107 @@
 services:
   postgres:
     image: pgvector/pgvector:pg17
-    container_name: tcc_postgres
+    restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-profile_measurements}
-      POSTGRES_USER: ${POSTGRES_USER:-tcc}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tcc}
+      POSTGRES_DB: ${POSTGRES_DB:-smart_scale}
+      POSTGRES_USER: ${POSTGRES_USER:-smart_scale}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_password}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./prod/app/db/migrations:/docker-entrypoint-initdb.d:ro
-    networks:
-      - tcc_net
-    restart: unless-stopped
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tcc} -d ${POSTGRES_DB:-profile_measurements}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 15s
+      start_period: 10s
+    networks:
+      - smart_scale_net
 
   mosquitto:
     image: eclipse-mosquitto:2.0
-    container_name: tcc_mosquitto
+    restart: unless-stopped
+    environment:
+      MQTT_HUB_USER: ${MQTT_HUB_USER:-hub-service}
+      MQTT_HUB_PASS: ${MQTT_HUB_PASS:-change_me_hub_mqtt_password}
+      MQTT_DEVICE_USER: ${MQTT_DEVICE_USER:-sim-webcam-01}
+      MQTT_DEVICE_PASS: ${MQTT_DEVICE_PASS:-change_me_device_mqtt_password}
+      MQTT_HEALTH_USER: ${MQTT_HEALTH_USER:-healthcheck}
+      MQTT_HEALTH_PASS: ${MQTT_HEALTH_PASS:-change_me_health_mqtt_password}
     ports:
       - "${MQTT_PORT:-1883}:1883"
     volumes:
       - ./prod/fog/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./prod/fog/acl.conf:/mosquitto/config/acl.conf:ro
+      - ./prod/fog/init-auth.sh:/mosquitto/config/init-auth.sh:ro
       - mosquitto_data:/mosquitto/data
-    networks:
-      - tcc_net
-    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/mosquitto/config/init-auth.sh"]
     healthcheck:
-      test: ["CMD-SHELL", "mosquitto_pub -h localhost -p 1883 -t healthcheck -m ping -q 0 || exit 1"]
-      interval: 15s
+      test:
+        [
+          "CMD-SHELL",
+          "mosquitto_sub -h localhost -p 1883 -u \"$${MQTT_HEALTH_USER}\" -P \"$${MQTT_HEALTH_PASS}\" -t '$$SYS/broker/uptime' -C 1 -W 3",
+        ]
+      interval: 10s
       timeout: 5s
       retries: 5
-      start_period: 10s
+      start_period: 5s
+    networks:
+      - smart_scale_net
 
   face-inference:
     build:
       context: ./prod/app/inference
       dockerfile: Dockerfile
-    container_name: tcc_face_inference
+    restart: unless-stopped
     environment:
+      INSIGHTFACE_HOME: ${INSIGHTFACE_HOME:-/app/models}
+      INFERENCE_MODEL_PACK: ${INFERENCE_MODEL_PACK:-buffalo_s}
+      INFERENCE_MODEL_VERSION: ${INFERENCE_MODEL_VERSION:-buffalo_s:w600k_mbf:v1}
+      INFERENCE_MIN_DETECTION_SCORE: ${INFERENCE_MIN_DETECTION_SCORE:-0.60}
+      INFERENCE_MIN_FACE_SIZE_PX: ${INFERENCE_MIN_FACE_SIZE_PX:-60}
+      INFERENCE_MAX_IMAGE_BYTES: ${INFERENCE_MAX_IMAGE_BYTES:-10485760}
       INFERENCE_LOG_LEVEL: ${INFERENCE_LOG_LEVEL:-INFO}
     ports:
-      - "${INFERENCE_PORT:-8000}:8000"
-    networks:
-      - tcc_net
-    restart: unless-stopped
+      - "127.0.0.1:${INFERENCE_PORT:-8000}:8000"
+    volumes:
+      - inference_models:/app/models
     healthcheck:
-      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)\" || exit 1"]
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import json, urllib.request; resp = urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3); data = json.loads(resp.read().decode()); assert resp.status == 200 and data.get('ready') is True",
+        ]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 30s
+    networks:
+      - smart_scale_net
 
   hub-service:
     build:
       context: ./prod/app/api
       dockerfile: Dockerfile
-    container_name: tcc_hub_service
+    restart: unless-stopped
     environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-profile_measurements}
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-tcc}
-      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-tcc}
-      APP_INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-http://face-inference:8000}
-      APP_BIOMETRICS_MAX_COSINE_DISTANCE: ${BIOMETRICS_MAX_COSINE_DISTANCE:-0.45}
-      APP_MQTT_ENABLED: ${MQTT_ENABLED:-true}
-      APP_MQTT_BROKER_URL: ${MQTT_BROKER_URL:-tcp://mosquitto:1883}
-      APP_MQTT_CLIENT_ID: ${MQTT_CLIENT_ID:-hub-service}
-      APP_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-default}
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-smart_scale}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-smart_scale}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-change_me_postgres_password}
+      INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-http://face-inference:8000}
+      MQTT_ENABLED: ${MQTT_ENABLED:-true}
+      MQTT_BROKER_URL: ${MQTT_BROKER_URL:-tcp://mosquitto:1883}
+      MQTT_USERNAME: ${MQTT_HUB_USER:-hub-service}
+      MQTT_PASSWORD: ${MQTT_HUB_PASS:-change_me_hub_mqtt_password}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      BIOMETRICS_MAX_COSINE_DISTANCE: ${BIOMETRICS_MAX_COSINE_DISTANCE:-0.45}
+      BIOMETRICS_ACTIVE_MODEL_VERSION: ${BIOMETRICS_ACTIVE_MODEL_VERSION:-buffalo_s:w600k_mbf:v1}
     ports:
-      - "${API_PORT:-8080}:8080"
-    networks:
-      - tcc_net
+      - "${HUB_PORT:-8080}:8080"
     depends_on:
       postgres:
         condition: service_healthy
@@ -84,20 +109,64 @@ services:
         condition: service_healthy
       face-inference:
         condition: service_healthy
-    restart: unless-stopped
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      test:
+        [
+          "CMD-SHELL",
+          "curl -fsS http://127.0.0.1:8080/actuator/health || wget -qO- http://127.0.0.1:8080/actuator/health",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+    networks:
+      - smart_scale_net
+
+  web-dashboard:
+    build:
+      context: ./prod/app/web/weight-tracker-dashboard
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-3000}:80"
+    depends_on:
+      hub-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:80/ > /dev/null || exit 1"]
       interval: 15s
       timeout: 5s
       retries: 5
-      start_period: 30s
+      start_period: 10s
+    networks:
+      - smart_scale_net
+
+  pgadmin:
+    image: dpage/pgadmin4:latest
+    profiles: ["tools"]
+    restart: unless-stopped
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL:-admin@smartscale.local}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD:-change_me_pgadmin_password}
+      PGADMIN_CONFIG_SERVER_MODE: "True"
+    ports:
+      - "127.0.0.1:${PGADMIN_PORT:-8081}:80"
+    volumes:
+      - pgadmin_data:/var/lib/pgadmin
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - smart_scale_net
+
+networks:
+  smart_scale_net:
+    driver: bridge
 
 volumes:
   postgres_data:
-    driver: local
   mosquitto_data:
-    driver: local
-
-networks:
-  tcc_net:
-    driver: bridge
+  inference_models:
+  pgadmin_data:

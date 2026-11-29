@@ -1,96 +1,105 @@
 package org.tcc.api.application.embedding
 
-import org.springframework.beans.factory.annotation.Value
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
-import org.tcc.api.application.embedding.dto.CreateEmbeddingRequest
+import org.springframework.web.multipart.MultipartFile
 import org.tcc.api.application.embedding.dto.EmbeddingMatchResponse
 import org.tcc.api.application.embedding.dto.EmbeddingResponse
 import org.tcc.api.application.embedding.dto.SearchEmbeddingRequest
 import org.tcc.api.domain.embedding.Embedding
-import org.tcc.api.domain.embedding.EmbeddingExtractor
-import org.tcc.api.domain.embedding.EmbeddingMatch
+import org.tcc.api.domain.embedding.EmbeddingExtractorPort
 import org.tcc.api.domain.embedding.EmbeddingRepository
+import org.tcc.api.domain.exception.PayloadTooLargeException
+import org.tcc.api.domain.exception.ResourceNotFoundException
 import org.tcc.api.domain.profile.ProfileRepository
+import org.tcc.api.infrastructure.config.BiometricsProperties
 import java.util.UUID
 
 @Service
-@Transactional
 class EmbeddingService(
     private val embeddingRepository: EmbeddingRepository,
     private val profileRepository: ProfileRepository,
-    private val embeddingExtractor: EmbeddingExtractor,
-    @Value("\${app.biometrics.max-cosine-distance:0.45}")
-    private val maxCosineDistance: Double
+    private val embeddingExtractorPort: EmbeddingExtractorPort,
+    private val biometricsProperties: BiometricsProperties
 ) {
 
-    fun createEmbedding(request: CreateEmbeddingRequest): EmbeddingResponse {
-        val profileId = request.profileId
+    @Transactional
+    fun enrollFromImage(profileId: UUID, file: MultipartFile): EmbeddingResponse {
+        if (!profileRepository.existsById(profileId)) {
+            throw ResourceNotFoundException("Profile not found with id: $profileId")
+        }
 
-        profileRepository.findById(profileId)
-            ?: throw NoSuchElementException("Profile not found with id: $profileId")
+        validateUpload(file)
 
-        require(!request.image.isEmpty) { "Image file must not be empty" }
-
-        val vector = embeddingExtractor.extract(
-            imageBytes = request.image.bytes,
-            filename = request.image.originalFilename?.takeIf { it.isNotBlank() } ?: "upload.jpg",
-            contentType = request.image.contentType
+        val extracted = embeddingExtractorPort.extract(
+            imageBytes = file.bytes,
+            filename = file.originalFilename ?: "photo.jpg",
+            contentType = file.contentType ?: "application/octet-stream"
         )
 
-        val embedding = Embedding(
+        Embedding.validateVector(extracted.embedding, biometricsProperties.embeddingDimension)
+
+        val embedding = Embedding.create(
             profileId = profileId,
-            featureVector = vector
+            featureVector = extracted.embedding,
+            modelVersion = extracted.modelVersion,
+            detectionConfidence = extracted.detectionConfidence
         )
 
-        val savedEmbedding = embeddingRepository.save(embedding)
-        return savedEmbedding.toResponse()
+        val saved = embeddingRepository.save(embedding)
+        return EmbeddingResponse.from(saved)
     }
 
     @Transactional(readOnly = true)
-    fun searchByEmbedding(request: SearchEmbeddingRequest): EmbeddingMatchResponse? {
-        return findBestMatch(request.featureVector)?.let { match ->
-            EmbeddingMatchResponse(
-                profileId = match.profileId,
-                distance = match.distance
+    fun listByProfile(profileId: UUID): List<EmbeddingResponse> {
+        if (!profileRepository.existsById(profileId)) {
+            throw ResourceNotFoundException("Profile not found with id: $profileId")
+        }
+        return embeddingRepository.findByProfileId(profileId).map(EmbeddingResponse::from)
+    }
+
+    @Transactional(readOnly = true)
+    fun searchByVector(request: SearchEmbeddingRequest): EmbeddingMatchResponse {
+        val vector = request.embedding.toFloatArray()
+        Embedding.validateVector(vector, biometricsProperties.embeddingDimension)
+
+        val modelVersion = request.modelVersion?.trim()?.takeIf { it.isNotEmpty() }
+            ?: biometricsProperties.activeModelVersion
+        val maxDistance = request.maxDistance ?: biometricsProperties.maxCosineDistance
+
+        val match = embeddingRepository.findClosestMatch(vector, modelVersion, maxDistance)
+            ?: throw ResourceNotFoundException(
+                "No enrolled profile matched within cosine distance threshold $maxDistance."
+            )
+
+        return EmbeddingMatchResponse.from(match)
+    }
+
+    @Transactional
+    fun deleteEmbedding(id: UUID) {
+        if (!embeddingRepository.existsById(id)) {
+            throw ResourceNotFoundException("Embedding not found with id: $id")
+        }
+        embeddingRepository.deleteById(id)
+    }
+
+    private fun validateUpload(file: MultipartFile) {
+        if (file.isEmpty) {
+            throw IllegalArgumentException("Uploaded image file must not be empty.")
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+            throw PayloadTooLargeException("Uploaded image file exceeds maximum size of 10 MB.")
+        }
+        val normalizedContentType = file.contentType?.substringBefore(';')?.trim()?.lowercase()
+        if (normalizedContentType == null || normalizedContentType !in ALLOWED_MIME_TYPES) {
+            throw IllegalArgumentException(
+                "Unsupported image format '${file.contentType}'. Allowed types: image/jpeg, image/png, image/webp."
             )
         }
     }
 
-    @Transactional(readOnly = true)
-    fun findBestMatch(featureVector: FloatArray): EmbeddingMatch? {
-        Embedding.validateVector(featureVector)
-        return embeddingRepository.findBestMatch(featureVector, maxCosineDistance)
+    companion object {
+        const val MAX_IMAGE_BYTES = 10L * 1024L * 1024L
+        val ALLOWED_MIME_TYPES = setOf("image/jpeg", "image/png", "image/webp")
     }
-
-    @Transactional(readOnly = true)
-    fun findNearestDistance(featureVector: FloatArray): Double? {
-        Embedding.validateVector(featureVector)
-        return embeddingRepository.findNearest(featureVector)?.distance
-    }
-
-    @Transactional(readOnly = true)
-    fun getEmbeddingById(id: UUID): EmbeddingResponse? {
-        return embeddingRepository.findById(id)?.toResponse()
-    }
-
-    @Transactional(readOnly = true)
-    fun getEmbeddingsByProfileId(profileId: UUID): List<EmbeddingResponse> {
-        return embeddingRepository.findByProfileId(profileId)
-            .map { it.toResponse() }
-    }
-
-    @Transactional(readOnly = true)
-    fun getAllEmbeddings(): List<EmbeddingResponse> {
-        return embeddingRepository.findAll().map { it.toResponse() }
-    }
-
-    fun deleteById(id: UUID): Boolean {
-        return embeddingRepository.deleteById(id)
-    }
-
-    private fun Embedding.toResponse() = EmbeddingResponse(
-        id = this.id,
-        profileId = this.profileId
-    )
 }

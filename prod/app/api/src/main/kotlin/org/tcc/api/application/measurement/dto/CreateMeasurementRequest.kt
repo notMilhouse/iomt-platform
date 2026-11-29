@@ -8,13 +8,13 @@ import java.time.Instant
 import java.util.UUID
 
 data class CreateMeasurementRequest(
-    @field:NotNull(message = "Weight value is required")
-    @field:DecimalMin(value = "0.01", message = "Weight value must be positive")
-    @field:DecimalMax(value = "999.99", message = "Weight value must not exceed 999.99")
-    val value: BigDecimal,
-
-    @field:NotNull(message = "Profile ID is required")
+    @field:NotNull(message = "Profile ID is required.")
     val profileId: UUID,
+
+    @field:NotNull(message = "Weight in kg is required.")
+    @field:DecimalMin(value = "0.01", message = "Weight must be at least 0.01 kg.")
+    @field:DecimalMax(value = "999.99", message = "Weight must not exceed 999.99 kg.")
+    val weightKg: BigDecimal,
 
     val measuredAt: Instant? = null
 )
