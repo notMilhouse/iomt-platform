@@ -1,0 +1,103 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    container_name: tcc_postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-profile_measurements}
+      POSTGRES_USER: ${POSTGRES_USER:-tcc}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-tcc}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./prod/app/db/migrations:/docker-entrypoint-initdb.d:ro
+    networks:
+      - tcc_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-tcc} -d ${POSTGRES_DB:-profile_measurements}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: tcc_mosquitto
+    ports:
+      - "${MQTT_PORT:-1883}:1883"
+    volumes:
+      - ./prod/fog/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - mosquitto_data:/mosquitto/data
+    networks:
+      - tcc_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "mosquitto_pub -h localhost -p 1883 -t healthcheck -m ping -q 0 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  face-inference:
+    build:
+      context: ./prod/app/inference
+      dockerfile: Dockerfile
+    container_name: tcc_face_inference
+    environment:
+      INFERENCE_LOG_LEVEL: ${INFERENCE_LOG_LEVEL:-INFO}
+    ports:
+      - "${INFERENCE_PORT:-8000}:8000"
+    networks:
+      - tcc_net
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)\" || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  hub-service:
+    build:
+      context: ./prod/app/api
+      dockerfile: Dockerfile
+    container_name: tcc_hub_service
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-profile_measurements}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-tcc}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-tcc}
+      APP_INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-http://face-inference:8000}
+      APP_BIOMETRICS_MAX_COSINE_DISTANCE: ${BIOMETRICS_MAX_COSINE_DISTANCE:-0.45}
+      APP_MQTT_ENABLED: ${MQTT_ENABLED:-true}
+      APP_MQTT_BROKER_URL: ${MQTT_BROKER_URL:-tcp://mosquitto:1883}
+      APP_MQTT_CLIENT_ID: ${MQTT_CLIENT_ID:-hub-service}
+      APP_CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    networks:
+      - tcc_net
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+      face-inference:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+volumes:
+  postgres_data:
+    driver: local
+  mosquitto_data:
+    driver: local
+
+networks:
+  tcc_net:
+    driver: bridge
