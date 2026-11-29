@@ -1,0 +1,17 @@
+# Dockerfile for PostgreSQL with custom initialization
+FROM pgvector/pgvector:pg17
+
+# Set environment variables for PostgreSQL
+ENV POSTGRES_DB=profile_measurements
+ENV POSTGRES_USER=tcc
+ENV POSTGRES_PASSWORD=tcc
+
+# Copy initialization scripts
+COPY migrations/ /docker-entrypoint-initdb.d/
+
+# Expose PostgreSQL port
+EXPOSE 5432
+
+# Health check
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+  CMD pg_isready -U $POSTGRES_USER -d $POSTGRES_DB || exit 1
