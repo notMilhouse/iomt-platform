@@ -6,6 +6,7 @@ import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -19,6 +20,7 @@ import org.tcc.api.application.embedding.EmbeddingService
 import org.tcc.api.application.embedding.dto.EmbeddingMatchResponse
 import org.tcc.api.application.embedding.dto.EmbeddingResponse
 import org.tcc.api.application.embedding.dto.SearchEmbeddingRequest
+import org.tcc.api.infrastructure.security.AuthenticatedUser
 import java.util.UUID
 
 @RestController
@@ -35,29 +37,37 @@ class EmbeddingController(
     )
     @Operation(summary = "Upload a face photo, extract its 512-d embedding, and enroll it for the profile")
     fun enrollEmbedding(
+        @AuthenticationPrincipal user: AuthenticatedUser,
         @PathVariable profileId: UUID,
         @RequestParam("file") file: MultipartFile
     ): ResponseEntity<EmbeddingResponse> {
-        val response = embeddingService.enrollFromImage(profileId, file)
+        val response = embeddingService.enrollFromImage(profileId, file, user.householdId)
         return ResponseEntity.status(HttpStatus.CREATED).body(response)
     }
 
     @GetMapping("/profiles/{profileId}/embeddings")
     @Operation(summary = "List enrolled facial embeddings metadata for a profile")
-    fun listProfileEmbeddings(@PathVariable profileId: UUID): ResponseEntity<List<EmbeddingResponse>> =
-        ResponseEntity.ok(embeddingService.listByProfile(profileId))
+    fun listProfileEmbeddings(
+        @AuthenticationPrincipal user: AuthenticatedUser,
+        @PathVariable profileId: UUID
+    ): ResponseEntity<List<EmbeddingResponse>> =
+        ResponseEntity.ok(embeddingService.listByProfile(profileId, user.householdId))
 
     @PostMapping("/embeddings/search")
-    @Operation(summary = "Search for the closest matching profile using a 512-d cosine vector")
+    @Operation(summary = "Search for the closest matching household profile using a 512-d cosine vector")
     fun searchEmbedding(
+        @AuthenticationPrincipal user: AuthenticatedUser,
         @Valid @RequestBody request: SearchEmbeddingRequest
     ): ResponseEntity<EmbeddingMatchResponse> =
-        ResponseEntity.ok(embeddingService.searchByVector(request))
+        ResponseEntity.ok(embeddingService.searchByVector(request, user.householdId))
 
     @DeleteMapping("/embeddings/{id}")
     @Operation(summary = "Delete a single enrolled embedding")
-    fun deleteEmbedding(@PathVariable id: UUID): ResponseEntity<Void> {
-        embeddingService.deleteEmbedding(id)
+    fun deleteEmbedding(
+        @AuthenticationPrincipal user: AuthenticatedUser,
+        @PathVariable id: UUID
+    ): ResponseEntity<Void> {
+        embeddingService.deleteEmbedding(id, user.householdId)
         return ResponseEntity.noContent().build()
     }
 }

@@ -12,10 +12,13 @@ import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 import org.springframework.web.multipart.MaxUploadSizeExceededException
 import org.springframework.web.multipart.support.MissingServletRequestPartException
+import org.tcc.api.domain.exception.ConflictException
 import org.tcc.api.domain.exception.FaceExtractionException
+import org.tcc.api.domain.exception.ForbiddenException
 import org.tcc.api.domain.exception.InferenceServiceUnavailableException
 import org.tcc.api.domain.exception.PayloadTooLargeException
 import org.tcc.api.domain.exception.ResourceNotFoundException
+import org.tcc.api.domain.exception.UnauthorizedException
 import java.net.URI
 
 @RestControllerAdvice
@@ -71,6 +74,36 @@ class GlobalExceptionHandler {
             type = URI.create("urn:smartscale:error:bad-request")
         }
     }
+
+    @ExceptionHandler(UnauthorizedException::class)
+    fun handleUnauthorized(ex: UnauthorizedException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.UNAUTHORIZED,
+            ex.message ?: "Authentication required."
+        ).apply {
+            title = "Unauthorized"
+            type = URI.create("urn:smartscale:error:unauthorized")
+        }
+
+    @ExceptionHandler(ForbiddenException::class)
+    fun handleForbidden(ex: ForbiddenException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.FORBIDDEN,
+            ex.message ?: "Access denied."
+        ).apply {
+            title = "Forbidden"
+            type = URI.create("urn:smartscale:error:forbidden")
+        }
+
+    @ExceptionHandler(ConflictException::class)
+    fun handleConflict(ex: ConflictException): ProblemDetail =
+        ProblemDetail.forStatusAndDetail(
+            HttpStatus.CONFLICT,
+            ex.message ?: "Resource conflict."
+        ).apply {
+            title = "Conflict"
+            type = URI.create("urn:smartscale:error:conflict")
+        }
 
     @ExceptionHandler(ResourceNotFoundException::class)
     fun handleNotFound(ex: ResourceNotFoundException): ProblemDetail =

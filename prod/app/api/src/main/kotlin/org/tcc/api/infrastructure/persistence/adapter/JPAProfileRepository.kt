@@ -21,14 +21,26 @@ class JPAProfileRepository(
     override fun findById(id: UUID): Profile? =
         springDataRepository.findById(id).map { it.toDomain() }.orElse(null)
 
+    override fun findByIdAndHouseholdId(id: UUID, householdId: UUID): Profile? =
+        springDataRepository.findByIdAndHouseholdId(id, householdId)?.toDomain()
+
     override fun findSummaryById(id: UUID): ProfileSummary? =
         springDataRepository.findSummaryById(id)?.toDomain()
+
+    override fun findSummaryByIdAndHouseholdId(id: UUID, householdId: UUID): ProfileSummary? =
+        springDataRepository.findSummaryByIdAndHouseholdId(id, householdId)?.toDomain()
 
     override fun findAllSummaries(): List<ProfileSummary> =
         springDataRepository.findAllSummaries().map { it.toDomain() }
 
+    override fun findAllSummariesByHouseholdId(householdId: UUID): List<ProfileSummary> =
+        springDataRepository.findAllSummariesByHouseholdId(householdId).map { it.toDomain() }
+
     override fun existsById(id: UUID): Boolean =
         springDataRepository.existsById(id)
+
+    override fun existsByIdAndHouseholdId(id: UUID, householdId: UUID): Boolean =
+        springDataRepository.existsByIdAndHouseholdId(id, householdId)
 
     override fun deleteById(id: UUID) {
         springDataRepository.deleteById(id)

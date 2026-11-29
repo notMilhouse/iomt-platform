@@ -2,6 +2,12 @@ package org.tcc.api.domain.exception
 
 class ResourceNotFoundException(message: String) : RuntimeException(message)
 
+class UnauthorizedException(message: String) : RuntimeException(message)
+
+class ForbiddenException(message: String) : RuntimeException(message)
+
+class ConflictException(message: String) : RuntimeException(message)
+
 class FaceExtractionException(
     val errorCode: String,
     message: String

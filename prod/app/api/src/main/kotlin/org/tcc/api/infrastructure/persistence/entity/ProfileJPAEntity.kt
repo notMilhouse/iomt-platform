@@ -15,6 +15,9 @@ class ProfileJPAEntity(
     @Column(name = "id", nullable = false, updatable = false)
     val id: UUID,
 
+    @Column(name = "household_id", nullable = false)
+    val householdId: UUID,
+
     @Column(name = "name", nullable = false, length = 100)
     var name: String,
 
@@ -28,12 +31,14 @@ class ProfileJPAEntity(
         id = id,
         name = name,
         createdAt = createdAt,
-        updatedAt = updatedAt
+        updatedAt = updatedAt,
+        householdId = householdId
     )
 
     companion object {
         fun fromDomain(profile: Profile): ProfileJPAEntity = ProfileJPAEntity(
             id = profile.id,
+            householdId = profile.householdId,
             name = profile.name,
             createdAt = profile.createdAt,
             updatedAt = profile.updatedAt

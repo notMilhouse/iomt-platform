@@ -3,5 +3,7 @@ spring:
     show-sql: false
 
 app:
+  auth:
+    bcrypt-strength: 4
   mqtt:
     enabled: false

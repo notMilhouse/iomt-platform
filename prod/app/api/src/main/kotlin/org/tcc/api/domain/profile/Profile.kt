@@ -1,5 +1,6 @@
 package org.tcc.api.domain.profile
 
+import org.tcc.api.domain.auth.Household
 import java.time.Instant
 import java.util.UUID
 
@@ -7,7 +8,8 @@ data class Profile(
     val id: UUID,
     val name: String,
     val createdAt: Instant,
-    val updatedAt: Instant
+    val updatedAt: Instant,
+    val householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
 ) {
     init {
         validateName(name)
@@ -22,13 +24,18 @@ data class Profile(
     companion object {
         const val MAX_NAME_LENGTH = 100
 
-        fun create(rawName: String, now: Instant = Instant.now()): Profile {
+        fun create(
+            rawName: String,
+            now: Instant = Instant.now(),
+            householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+        ): Profile {
             val normalized = normalizeName(rawName)
             return Profile(
                 id = UUID.randomUUID(),
                 name = normalized,
                 createdAt = now,
-                updatedAt = now
+                updatedAt = now,
+                householdId = householdId
             )
         }
 

@@ -27,10 +27,16 @@ class JPAEmbeddingRepository(
     override fun findClosestMatch(
         queryVector: FloatArray,
         modelVersion: String,
-        maxDistance: Double
+        maxDistance: Double,
+        householdId: UUID?
     ): EmbeddingMatch? {
         val literal = queryVector.toPgVectorLiteral()
-        val match = springDataRepository.findClosestMatch(literal, modelVersion, maxDistance) ?: return null
+        val match = if (householdId != null) {
+            springDataRepository.findClosestMatchInHousehold(literal, modelVersion, maxDistance, householdId)
+        } else {
+            springDataRepository.findClosestMatch(literal, modelVersion, maxDistance)
+        } ?: return null
+
         return EmbeddingMatch(
             profileId = match.getProfileId(),
             profileName = match.getProfileName(),
@@ -40,10 +46,27 @@ class JPAEmbeddingRepository(
 
     override fun findBestDistance(
         queryVector: FloatArray,
-        modelVersion: String
-    ): Float? {
+        modelVersion: String,
+        householdId: UUID?
+    ): Float? = findBestCandidate(queryVector, modelVersion, householdId)?.cosineDistance
+
+    override fun findBestCandidate(
+        queryVector: FloatArray,
+        modelVersion: String,
+        householdId: UUID?
+    ): EmbeddingMatch? {
         val literal = queryVector.toPgVectorLiteral()
-        return springDataRepository.findBestDistance(literal, modelVersion)?.toFloat()
+        val match = if (householdId != null) {
+            springDataRepository.findBestCandidateInHousehold(literal, modelVersion, householdId)
+        } else {
+            springDataRepository.findBestCandidate(literal, modelVersion)
+        } ?: return null
+
+        return EmbeddingMatch(
+            profileId = match.getProfileId(),
+            profileName = match.getProfileName(),
+            cosineDistance = match.getCosineDistance().toFloat()
+        )
     }
 
     override fun existsById(id: UUID): Boolean =

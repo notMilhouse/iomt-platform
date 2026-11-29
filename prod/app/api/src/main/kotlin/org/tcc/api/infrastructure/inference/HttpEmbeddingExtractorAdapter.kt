@@ -2,6 +2,7 @@ package org.tcc.api.infrastructure.inference
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.databind.ObjectMapper
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.io.ByteArrayResource
@@ -18,12 +19,14 @@ import org.tcc.api.domain.embedding.ExtractedEmbedding
 import org.tcc.api.domain.exception.FaceExtractionException
 import org.tcc.api.domain.exception.InferenceServiceUnavailableException
 import org.tcc.api.domain.exception.PayloadTooLargeException
+import org.tcc.api.infrastructure.metrics.HubMetrics
 
 @Component
 class HttpEmbeddingExtractorAdapter(
     @Qualifier("inferenceRestClient")
     private val restClient: RestClient,
-    private val objectMapper: ObjectMapper
+    private val objectMapper: ObjectMapper,
+    private val hubMetrics: HubMetrics = HubMetrics(SimpleMeterRegistry())
 ) : EmbeddingExtractorPort {
 
     private val logger = LoggerFactory.getLogger(javaClass)
@@ -40,6 +43,7 @@ class HttpEmbeddingExtractorAdapter(
         val bodyBuilder = MultipartBodyBuilder()
         bodyBuilder.part("file", resource, mediaType)
 
+        val startNanos = System.nanoTime()
         return try {
             val response = restClient.post()
                 .uri("/v1/embeddings/extract")
@@ -49,6 +53,7 @@ class HttpEmbeddingExtractorAdapter(
                 .body(InferenceExtractResponse::class.java)
                 ?: throw InferenceServiceUnavailableException("Face inference service returned an empty response.")
 
+            hubMetrics.recordInferenceExtract("success", System.nanoTime() - startNanos)
             ExtractedEmbedding(
                 embedding = response.embedding.toFloatArray(),
                 dimension = response.dimension,
@@ -56,14 +61,17 @@ class HttpEmbeddingExtractorAdapter(
                 detectionConfidence = response.detectionConfidence
             )
         } catch (ex: RestClientResponseException) {
+            hubMetrics.recordInferenceExtract("error", System.nanoTime() - startNanos)
             handleHttpError(ex)
         } catch (ex: ResourceAccessException) {
+            hubMetrics.recordInferenceExtract("error", System.nanoTime() - startNanos)
             logger.error("Face inference service unreachable: {}", ex.message)
             throw InferenceServiceUnavailableException(
                 "Face inference service is currently unreachable. Please try again later.",
                 ex
             )
         } catch (ex: RestClientException) {
+            hubMetrics.recordInferenceExtract("error", System.nanoTime() - startNanos)
             logger.error("Unexpected error calling face inference service: {}", ex.message)
             throw InferenceServiceUnavailableException(
                 "Face inference service encountered a communication error.",

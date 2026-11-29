@@ -9,12 +9,19 @@ interface EmbeddingRepository {
     fun findClosestMatch(
         queryVector: FloatArray,
         modelVersion: String,
-        maxDistance: Double
+        maxDistance: Double,
+        householdId: UUID? = null
     ): EmbeddingMatch?
     fun findBestDistance(
         queryVector: FloatArray,
-        modelVersion: String
+        modelVersion: String,
+        householdId: UUID? = null
     ): Float?
+    fun findBestCandidate(
+        queryVector: FloatArray,
+        modelVersion: String,
+        householdId: UUID? = null
+    ): EmbeddingMatch?
     fun existsById(id: UUID): Boolean
     fun deleteById(id: UUID)
 }

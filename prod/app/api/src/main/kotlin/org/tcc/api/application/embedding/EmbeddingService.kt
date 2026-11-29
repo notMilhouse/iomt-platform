@@ -6,6 +6,7 @@ import org.springframework.web.multipart.MultipartFile
 import org.tcc.api.application.embedding.dto.EmbeddingMatchResponse
 import org.tcc.api.application.embedding.dto.EmbeddingResponse
 import org.tcc.api.application.embedding.dto.SearchEmbeddingRequest
+import org.tcc.api.domain.auth.Household
 import org.tcc.api.domain.embedding.Embedding
 import org.tcc.api.domain.embedding.EmbeddingExtractorPort
 import org.tcc.api.domain.embedding.EmbeddingRepository
@@ -13,6 +14,7 @@ import org.tcc.api.domain.exception.PayloadTooLargeException
 import org.tcc.api.domain.exception.ResourceNotFoundException
 import org.tcc.api.domain.profile.ProfileRepository
 import org.tcc.api.infrastructure.config.BiometricsProperties
+import org.tcc.api.infrastructure.metrics.HubMetrics
 import java.util.UUID
 
 @Service
@@ -20,12 +22,17 @@ class EmbeddingService(
     private val embeddingRepository: EmbeddingRepository,
     private val profileRepository: ProfileRepository,
     private val embeddingExtractorPort: EmbeddingExtractorPort,
-    private val biometricsProperties: BiometricsProperties
+    private val biometricsProperties: BiometricsProperties,
+    private val hubMetrics: HubMetrics
 ) {
 
     @Transactional
-    fun enrollFromImage(profileId: UUID, file: MultipartFile): EmbeddingResponse {
-        if (!profileRepository.existsById(profileId)) {
+    fun enrollFromImage(
+        profileId: UUID,
+        file: MultipartFile,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+    ): EmbeddingResponse {
+        if (!profileRepository.existsByIdAndHouseholdId(profileId, householdId)) {
             throw ResourceNotFoundException("Profile not found with id: $profileId")
         }
 
@@ -51,15 +58,21 @@ class EmbeddingService(
     }
 
     @Transactional(readOnly = true)
-    fun listByProfile(profileId: UUID): List<EmbeddingResponse> {
-        if (!profileRepository.existsById(profileId)) {
+    fun listByProfile(
+        profileId: UUID,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+    ): List<EmbeddingResponse> {
+        if (!profileRepository.existsByIdAndHouseholdId(profileId, householdId)) {
             throw ResourceNotFoundException("Profile not found with id: $profileId")
         }
         return embeddingRepository.findByProfileId(profileId).map(EmbeddingResponse::from)
     }
 
     @Transactional(readOnly = true)
-    fun searchByVector(request: SearchEmbeddingRequest): EmbeddingMatchResponse {
+    fun searchByVector(
+        request: SearchEmbeddingRequest,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+    ): EmbeddingMatchResponse {
         val vector = request.embedding.toFloatArray()
         Embedding.validateVector(vector, biometricsProperties.embeddingDimension)
 
@@ -67,17 +80,23 @@ class EmbeddingService(
             ?: biometricsProperties.activeModelVersion
         val maxDistance = request.maxDistance ?: biometricsProperties.maxCosineDistance
 
-        val match = embeddingRepository.findClosestMatch(vector, modelVersion, maxDistance)
-            ?: throw ResourceNotFoundException(
-                "No enrolled profile matched within cosine distance threshold $maxDistance."
-            )
+        val match = hubMetrics.timeVectorSearch {
+            embeddingRepository.findClosestMatch(vector, modelVersion, maxDistance, householdId)
+        } ?: throw ResourceNotFoundException(
+            "No enrolled profile matched within cosine distance threshold $maxDistance."
+        )
 
         return EmbeddingMatchResponse.from(match)
     }
 
     @Transactional
-    fun deleteEmbedding(id: UUID) {
-        if (!embeddingRepository.existsById(id)) {
+    fun deleteEmbedding(
+        id: UUID,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+    ) {
+        val embedding = embeddingRepository.findById(id)
+            ?: throw ResourceNotFoundException("Embedding not found with id: $id")
+        if (!profileRepository.existsByIdAndHouseholdId(embedding.profileId, householdId)) {
             throw ResourceNotFoundException("Embedding not found with id: $id")
         }
         embeddingRepository.deleteById(id)

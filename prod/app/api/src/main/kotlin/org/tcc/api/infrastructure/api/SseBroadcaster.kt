@@ -1,87 +1,122 @@
 package org.tcc.api.infrastructure.api
 
+import io.micrometer.core.instrument.Gauge
+import io.micrometer.core.instrument.MeterRegistry
 import org.slf4j.LoggerFactory
 import org.springframework.http.MediaType
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter
+import org.tcc.api.domain.event.DeviceStatusEvent
+import org.tcc.api.domain.event.IomtTelemetryRecordedEvent
 import org.tcc.api.domain.event.LiveEventPublisherPort
 import org.tcc.api.domain.event.MeasurementFailedEvent
 import org.tcc.api.domain.event.MeasurementRecordedEvent
+import org.tcc.api.domain.event.UnassignedMeasurementEvent
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 
 @Component
-class SseBroadcaster : LiveEventPublisherPort {
+class SseBroadcaster(
+    meterRegistry: MeterRegistry
+) : LiveEventPublisherPort {
+
+    private data class Subscriber(
+        val emitter: SseEmitter,
+        val householdId: UUID?
+    )
 
     private val logger = LoggerFactory.getLogger(javaClass)
-    private val emitters = CopyOnWriteArrayList<SseEmitter>()
+    private val subscribers = CopyOnWriteArrayList<Subscriber>()
 
-    fun register(): SseEmitter {
+    init {
+        Gauge.builder("smartscale_active_sse_subscribers") { subscribers.size.toDouble() }
+            .description("Number of active Server-Sent Events dashboard subscribers")
+            .register(meterRegistry)
+    }
+
+    fun register(householdId: UUID? = null): SseEmitter {
         val emitter = SseEmitter(0L)
-        emitters.add(emitter)
+        val subscriber = Subscriber(emitter, householdId)
+        subscribers.add(subscriber)
 
-        emitter.onCompletion { emitters.remove(emitter) }
+        emitter.onCompletion { subscribers.remove(subscriber) }
         emitter.onTimeout {
-            emitters.remove(emitter)
+            subscribers.remove(subscriber)
             emitter.complete()
         }
-        emitter.onError { emitters.remove(emitter) }
+        emitter.onError { subscribers.remove(subscriber) }
 
         try {
             emitter.send(SseEmitter.event().comment("connected"))
         } catch (ex: Exception) {
-            emitters.remove(emitter)
+            subscribers.remove(subscriber)
         }
 
         return emitter
     }
 
     override fun publishMeasurementRecorded(event: MeasurementRecordedEvent) {
-        broadcast("measurement.recorded", event)
+        broadcast("measurement.recorded", event, event.householdId)
     }
 
     override fun publishMeasurementFailed(event: MeasurementFailedEvent) {
-        broadcast("measurement.failed", event)
+        broadcast("measurement.failed", event, event.householdId)
+    }
+
+    override fun publishMeasurementUnassigned(event: UnassignedMeasurementEvent) {
+        broadcast("measurement.unassigned", event, event.householdId)
+    }
+
+    override fun publishDeviceStatus(event: DeviceStatusEvent) {
+        broadcast("device.status", event, event.householdId)
+    }
+
+    override fun publishIomtTelemetryRecorded(event: IomtTelemetryRecordedEvent) {
+        broadcast("metric.recorded", event, event.householdId)
     }
 
     @Scheduled(fixedRate = HEARTBEAT_INTERVAL_MS)
     fun sendHeartbeat() {
-        if (emitters.isEmpty()) return
-        val deadEmitters = mutableListOf<SseEmitter>()
-        for (emitter in emitters) {
+        if (subscribers.isEmpty()) return
+        val dead = mutableListOf<Subscriber>()
+        for (subscriber in subscribers) {
             try {
-                emitter.send(SseEmitter.event().comment("heartbeat"))
+                subscriber.emitter.send(SseEmitter.event().comment("heartbeat"))
             } catch (ex: IOException) {
-                deadEmitters.add(emitter)
+                dead.add(subscriber)
             } catch (ex: IllegalStateException) {
-                deadEmitters.add(emitter)
+                dead.add(subscriber)
             }
         }
-        if (deadEmitters.isNotEmpty()) {
-            emitters.removeAll(deadEmitters.toSet())
+        if (dead.isNotEmpty()) {
+            subscribers.removeAll(dead.toSet())
         }
     }
 
-    fun activeSubscriberCount(): Int = emitters.size
+    fun activeSubscriberCount(): Int = subscribers.size
 
-    private fun broadcast(eventName: String, payload: Any) {
-        if (emitters.isEmpty()) return
-        val deadEmitters = mutableListOf<SseEmitter>()
-        for (emitter in emitters) {
+    private fun broadcast(eventName: String, payload: Any, targetHouseholdId: UUID?) {
+        if (subscribers.isEmpty()) return
+        val dead = mutableListOf<Subscriber>()
+        for (subscriber in subscribers) {
+            if (targetHouseholdId != null && subscriber.householdId != null && subscriber.householdId != targetHouseholdId) {
+                continue
+            }
             try {
-                emitter.send(
+                subscriber.emitter.send(
                     SseEmitter.event()
                         .name(eventName)
                         .data(payload, MediaType.APPLICATION_JSON)
                 )
             } catch (ex: Exception) {
                 logger.debug("Removing disconnected SSE subscriber during {} broadcast: {}", eventName, ex.message)
-                deadEmitters.add(emitter)
+                dead.add(subscriber)
             }
         }
-        if (deadEmitters.isNotEmpty()) {
-            emitters.removeAll(deadEmitters.toSet())
+        if (dead.isNotEmpty()) {
+            subscribers.removeAll(dead.toSet())
         }
     }
 

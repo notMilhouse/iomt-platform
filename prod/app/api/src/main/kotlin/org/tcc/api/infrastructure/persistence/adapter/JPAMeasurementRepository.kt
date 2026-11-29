@@ -9,6 +9,7 @@ import org.tcc.api.domain.measurement.Measurement
 import org.tcc.api.domain.measurement.MeasurementPage
 import org.tcc.api.domain.measurement.MeasurementRepository
 import org.tcc.api.infrastructure.persistence.entity.MeasurementJPAEntity
+import org.tcc.api.infrastructure.persistence.entity.ProfileJPAEntity
 import org.tcc.api.infrastructure.persistence.jpa.SpringDataMeasurementRepository
 import java.time.Instant
 import java.util.UUID
@@ -26,8 +27,11 @@ class JPAMeasurementRepository(
     override fun findById(id: UUID): Measurement? =
         springDataRepository.findById(id).map { it.toDomain() }.orElse(null)
 
+    override fun findByIdAndHouseholdId(id: UUID, householdId: UUID): Measurement? =
+        springDataRepository.findByIdAndHouseholdId(id, householdId)?.toDomain()
+
     override fun findByProfileId(profileId: UUID, from: Instant?, to: Instant?): List<Measurement> {
-        val spec = buildFilterSpecification(profileId, from, to)
+        val spec = buildFilterSpecification(profileId, from, to, householdId = null)
         val sort = Sort.by(Sort.Direction.DESC, "measuredAt")
         return springDataRepository.findAll(spec, sort).map { it.toDomain() }
     }
@@ -37,9 +41,10 @@ class JPAMeasurementRepository(
         from: Instant?,
         to: Instant?,
         page: Int,
-        size: Int
+        size: Int,
+        householdId: UUID?
     ): MeasurementPage {
-        val spec = buildFilterSpecification(profileId, from, to)
+        val spec = buildFilterSpecification(profileId, from, to, householdId)
         val pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "measuredAt"))
         val result = springDataRepository.findAll(spec, pageable)
         return MeasurementPage(
@@ -53,6 +58,9 @@ class JPAMeasurementRepository(
     override fun existsById(id: UUID): Boolean =
         springDataRepository.existsById(id)
 
+    override fun existsByIdAndHouseholdId(id: UUID, householdId: UUID): Boolean =
+        springDataRepository.existsByIdAndHouseholdId(id, householdId)
+
     override fun deleteById(id: UUID) {
         springDataRepository.deleteById(id)
     }
@@ -60,8 +68,9 @@ class JPAMeasurementRepository(
     private fun buildFilterSpecification(
         profileId: UUID?,
         from: Instant?,
-        to: Instant?
-    ): Specification<MeasurementJPAEntity> = Specification { root, _, cb ->
+        to: Instant?,
+        householdId: UUID?
+    ): Specification<MeasurementJPAEntity> = Specification { root, query, cb ->
         val predicates = mutableListOf<Predicate>()
         if (profileId != null) {
             predicates += cb.equal(root.get<UUID>("profileId"), profileId)
@@ -71,6 +80,13 @@ class JPAMeasurementRepository(
         }
         if (to != null) {
             predicates += cb.lessThanOrEqualTo(root.get("measuredAt"), to)
+        }
+        if (householdId != null && query != null) {
+            val subquery = query.subquery(UUID::class.java)
+            val profileRoot = subquery.from(ProfileJPAEntity::class.java)
+            subquery.select(profileRoot.get("id"))
+                .where(cb.equal(profileRoot.get<UUID>("householdId"), householdId))
+            predicates += root.get<UUID>("profileId").`in`(subquery)
         }
         cb.and(*predicates.toTypedArray())
     }

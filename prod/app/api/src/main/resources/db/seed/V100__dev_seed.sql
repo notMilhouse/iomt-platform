@@ -1,9 +1,9 @@
 -- Optional development seed data (loaded only when spring.profiles.active includes 'dev')
 
-INSERT INTO profile (id, name, created_at, updated_at)
+INSERT INTO profile (id, household_id, name, created_at, updated_at)
 VALUES
-    ('11111111-1111-4111-8111-111111111111', 'Alice Silva', TIMESTAMPTZ '2026-11-01T08:00:00Z', TIMESTAMPTZ '2026-11-01T08:00:00Z'),
-    ('22222222-2222-4222-8222-222222222222', 'Bruno Costa', TIMESTAMPTZ '2026-11-01T08:05:00Z', TIMESTAMPTZ '2026-11-01T08:05:00Z')
+    ('11111111-1111-4111-8111-111111111111', '00000000-0000-0000-0000-000000000001', 'Alice Silva', TIMESTAMPTZ '2026-11-01T08:00:00Z', TIMESTAMPTZ '2026-11-01T08:00:00Z'),
+    ('22222222-2222-4222-8222-222222222222', '00000000-0000-0000-0000-000000000001', 'Bruno Costa', TIMESTAMPTZ '2026-11-01T08:05:00Z', TIMESTAMPTZ '2026-11-01T08:05:00Z')
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO profile_measurement (id, profile_id, weight_value, source_device_id, match_distance, measured_at, recorded_at)

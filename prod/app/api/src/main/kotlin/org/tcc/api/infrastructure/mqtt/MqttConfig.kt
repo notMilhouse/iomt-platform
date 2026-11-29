@@ -15,7 +15,12 @@ import org.springframework.integration.mqtt.support.DefaultPahoMessageConverter
 import org.springframework.messaging.MessageChannel
 import org.springframework.messaging.MessageHandler
 import org.tcc.api.infrastructure.config.MqttProperties
+import java.io.FileInputStream
+import java.security.KeyStore
 import java.util.UUID
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.TrustManagerFactory
 
 @Configuration
 @ConditionalOnProperty(prefix = "app.mqtt", name = ["enabled"], havingValue = "true")
@@ -30,6 +35,14 @@ class MqttConfig(
             if (mqttProperties.username.isNotBlank()) {
                 userName = mqttProperties.username
                 password = mqttProperties.password.toCharArray()
+            }
+            if (mqttProperties.brokerUrl.startsWith("ssl://", ignoreCase = true) &&
+                mqttProperties.truststorePath.isNotBlank()
+            ) {
+                socketFactory = buildTrustStoreSocketFactory(
+                    mqttProperties.truststorePath,
+                    mqttProperties.truststorePassword
+                )
             }
             isAutomaticReconnect = true
             isCleanSession = true
@@ -53,10 +66,16 @@ class MqttConfig(
         mqttInputChannel: MessageChannel
     ): MessageProducer {
         val clientId = "${mqttProperties.clientIdPrefix}-in-${UUID.randomUUID().toString().take(8)}"
+        val topics = arrayOf(
+            mqttProperties.inboundTopic,
+            mqttProperties.statusTopic,
+            mqttProperties.iomtTelemetryTopic,
+            mqttProperties.iomtStatusTopic
+        )
         return MqttPahoMessageDrivenChannelAdapter(
             clientId,
             mqttClientFactory,
-            mqttProperties.inboundTopic
+            *topics
         ).apply {
             setCompletionTimeout(5_000)
             setConverter(DefaultPahoMessageConverter())
@@ -74,5 +93,17 @@ class MqttConfig(
             setDefaultQos(mqttProperties.qos)
             setDefaultRetained(false)
         }
+    }
+
+    private fun buildTrustStoreSocketFactory(path: String, password: String): SSLSocketFactory {
+        val keyStore = KeyStore.getInstance(KeyStore.getDefaultType())
+        FileInputStream(path).use { input ->
+            keyStore.load(input, password.takeIf { it.isNotEmpty() }?.toCharArray())
+        }
+        val tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tmf.init(keyStore)
+        val sslContext = SSLContext.getInstance("TLS")
+        sslContext.init(null, tmf.trustManagers, null)
+        return sslContext.socketFactory
     }
 }

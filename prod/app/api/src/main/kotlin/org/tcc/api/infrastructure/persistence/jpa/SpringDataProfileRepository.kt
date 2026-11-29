@@ -12,6 +12,7 @@ import java.util.UUID
 
 data class ProfileSummaryRow(
     val id: UUID,
+    val householdId: UUID,
     val name: String,
     val createdAt: Instant,
     val updatedAt: Instant,
@@ -23,7 +24,8 @@ data class ProfileSummaryRow(
             id = id,
             name = name,
             createdAt = createdAt,
-            updatedAt = updatedAt
+            updatedAt = updatedAt,
+            householdId = householdId
         ),
         embeddingCount = embeddingCount,
         measurementCount = measurementCount
@@ -33,10 +35,15 @@ data class ProfileSummaryRow(
 @Repository
 interface SpringDataProfileRepository : JpaRepository<ProfileJPAEntity, UUID> {
 
+    fun findByIdAndHouseholdId(id: UUID, householdId: UUID): ProfileJPAEntity?
+
+    fun existsByIdAndHouseholdId(id: UUID, householdId: UUID): Boolean
+
     @Query(
         """
         SELECT new org.tcc.api.infrastructure.persistence.jpa.ProfileSummaryRow(
             p.id,
+            p.householdId,
             p.name,
             p.createdAt,
             p.updatedAt,
@@ -53,6 +60,25 @@ interface SpringDataProfileRepository : JpaRepository<ProfileJPAEntity, UUID> {
         """
         SELECT new org.tcc.api.infrastructure.persistence.jpa.ProfileSummaryRow(
             p.id,
+            p.householdId,
+            p.name,
+            p.createdAt,
+            p.updatedAt,
+            (SELECT COUNT(pe.id) FROM EmbeddingJPAEntity pe WHERE pe.profileId = p.id),
+            (SELECT COUNT(pm.id) FROM MeasurementJPAEntity pm WHERE pm.profileId = p.id)
+        )
+        FROM ProfileJPAEntity p
+        WHERE p.householdId = :householdId
+        ORDER BY p.createdAt ASC
+        """
+    )
+    fun findAllSummariesByHouseholdId(@Param("householdId") householdId: UUID): List<ProfileSummaryRow>
+
+    @Query(
+        """
+        SELECT new org.tcc.api.infrastructure.persistence.jpa.ProfileSummaryRow(
+            p.id,
+            p.householdId,
             p.name,
             p.createdAt,
             p.updatedAt,
@@ -64,4 +90,24 @@ interface SpringDataProfileRepository : JpaRepository<ProfileJPAEntity, UUID> {
         """
     )
     fun findSummaryById(@Param("id") id: UUID): ProfileSummaryRow?
+
+    @Query(
+        """
+        SELECT new org.tcc.api.infrastructure.persistence.jpa.ProfileSummaryRow(
+            p.id,
+            p.householdId,
+            p.name,
+            p.createdAt,
+            p.updatedAt,
+            (SELECT COUNT(pe.id) FROM EmbeddingJPAEntity pe WHERE pe.profileId = p.id),
+            (SELECT COUNT(pm.id) FROM MeasurementJPAEntity pm WHERE pm.profileId = p.id)
+        )
+        FROM ProfileJPAEntity p
+        WHERE p.id = :id AND p.householdId = :householdId
+        """
+    )
+    fun findSummaryByIdAndHouseholdId(
+        @Param("id") id: UUID,
+        @Param("householdId") householdId: UUID
+    ): ProfileSummaryRow?
 }

@@ -7,6 +7,8 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import org.tcc.api.application.measurement.dto.CreateMeasurementRequest
 import org.tcc.api.application.measurement.dto.MeasurementResponse
+import org.tcc.api.application.metric.HealthMetricService
+import org.tcc.api.domain.auth.Household
 import org.tcc.api.domain.exception.ResourceNotFoundException
 import org.tcc.api.domain.measurement.Measurement
 import org.tcc.api.domain.measurement.MeasurementRepository
@@ -17,12 +19,16 @@ import java.util.UUID
 @Service
 class MeasurementService(
     private val measurementRepository: MeasurementRepository,
-    private val profileRepository: ProfileRepository
+    private val profileRepository: ProfileRepository,
+    private val healthMetricService: HealthMetricService
 ) {
 
     @Transactional
-    fun createManualMeasurement(request: CreateMeasurementRequest): MeasurementResponse {
-        if (!profileRepository.existsById(request.profileId)) {
+    fun createManualMeasurement(
+        request: CreateMeasurementRequest,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+    ): MeasurementResponse {
+        if (!profileRepository.existsByIdAndHouseholdId(request.profileId, householdId)) {
             throw ResourceNotFoundException("Profile not found with id: ${request.profileId}")
         }
 
@@ -37,12 +43,16 @@ class MeasurementService(
         )
 
         val saved = measurementRepository.save(measurement)
+        healthMetricService.recordWeightMetricForMeasurement(saved)
         return MeasurementResponse.from(saved)
     }
 
     @Transactional(readOnly = true)
-    fun getMeasurement(id: UUID): MeasurementResponse {
-        val measurement = measurementRepository.findById(id)
+    fun getMeasurement(
+        id: UUID,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+    ): MeasurementResponse {
+        val measurement = measurementRepository.findByIdAndHouseholdId(id, householdId)
             ?: throw ResourceNotFoundException("Measurement not found with id: $id")
         return MeasurementResponse.from(measurement)
     }
@@ -51,9 +61,10 @@ class MeasurementService(
     fun listByProfile(
         profileId: UUID,
         from: Instant? = null,
-        to: Instant? = null
+        to: Instant? = null,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
     ): List<MeasurementResponse> {
-        if (!profileRepository.existsById(profileId)) {
+        if (!profileRepository.existsByIdAndHouseholdId(profileId, householdId)) {
             throw ResourceNotFoundException("Profile not found with id: $profileId")
         }
         return measurementRepository.findByProfileId(profileId, from, to).map(MeasurementResponse::from)
@@ -64,22 +75,31 @@ class MeasurementService(
         profileId: UUID? = null,
         from: Instant? = null,
         to: Instant? = null,
-        pageable: Pageable
+        pageable: Pageable,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
     ): Page<MeasurementResponse> {
+        if (profileId != null && !profileRepository.existsByIdAndHouseholdId(profileId, householdId)) {
+            throw ResourceNotFoundException("Profile not found with id: $profileId")
+        }
+
         val result = measurementRepository.findAll(
             profileId = profileId,
             from = from,
             to = to,
             page = pageable.pageNumber,
-            size = pageable.pageSize
+            size = pageable.pageSize,
+            householdId = householdId
         )
         val responses = result.items.map(MeasurementResponse::from)
         return PageImpl(responses, pageable, result.totalElements)
     }
 
     @Transactional
-    fun deleteMeasurement(id: UUID) {
-        if (!measurementRepository.existsById(id)) {
+    fun deleteMeasurement(
+        id: UUID,
+        householdId: UUID = Household.DEFAULT_HOUSEHOLD_ID
+    ) {
+        if (!measurementRepository.existsByIdAndHouseholdId(id, householdId)) {
             throw ResourceNotFoundException("Measurement not found with id: $id")
         }
         measurementRepository.deleteById(id)
