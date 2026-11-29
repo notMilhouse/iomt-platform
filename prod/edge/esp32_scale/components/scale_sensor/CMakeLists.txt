@@ -1,0 +1,11 @@
+idf_component_register(
+    SRCS
+        "src/scale_filter.cpp"
+        "src/scale_sensor.cpp"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        hx711
+        nvs_flash
+        driver
+)

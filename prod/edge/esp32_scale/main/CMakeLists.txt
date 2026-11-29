@@ -1,0 +1,14 @@
+idf_component_register(
+    SRCS
+        "app_main.cpp"
+        "fsm.cpp"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        scale_sensor
+        face_embedder
+        net_mqtt
+        nvs_flash
+        driver
+        esp_timer
+)

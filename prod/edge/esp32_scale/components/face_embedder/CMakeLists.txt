@@ -1,0 +1,11 @@
+idf_component_register(
+    SRCS
+        "src/face_embedder.cpp"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp32-camera
+        human_face_detect
+        human_face_recognition
+        esp_psram
+)

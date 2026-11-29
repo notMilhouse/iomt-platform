@@ -1,0 +1,14 @@
+idf_component_register(
+    SRCS
+        "src/protocol_codec.cpp"
+        "src/net_mqtt.cpp"
+    INCLUDE_DIRS
+        "include"
+    REQUIRES
+        esp_wifi
+        esp_netif
+        esp_event
+        mqtt
+        nvs_flash
+        lwip
+)
