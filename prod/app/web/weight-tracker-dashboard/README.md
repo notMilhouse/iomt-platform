@@ -1,70 +1,42 @@
-# Getting Started with Create React App
+# Smart Scale Web Dashboard
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+React 19 + TypeScript + Vite 6 + Tailwind CSS web dashboard for managing biometric user profiles, enrolling reference face photos, viewing weight trend analytics, and receiving real-time weigh-in notifications via Server-Sent Events (SSE).
 
-## Available Scripts
+## Features
 
-In the project directory, you can run:
+- **Profile Management**: Create, rename, switch, and cascade-delete profiles with enrolled face count indicators.
+- **Biometric Face Enrollment**:
+  - Drag-and-drop or multi-file upload (`image/jpeg`, `image/png`, `image/webp`, up to 10 MB) with client-side previews and per-photo server feedback.
+  - Browser webcam snapshot capture (`getUserMedia`) posting directly to the HubService enrollment endpoint.
+  - Active embeddings panel showing model version, detection confidence, enrollment timestamp, and individual deletion.
+- **Weight Analytics & History**:
+  - KPI summary cards (latest weight, change from previous weigh-in, period average, min/max range).
+  - Interactive Recharts weight trend area chart with time-range filtering (`7D`, `30D`, `90D`, `All`).
+  - Chronological measurements table (`measuredAt DESC`) with `recordedAt` tooltips, device source badges, match confidence indicators, manual weigh-in recording, and deletion.
+  - Persistent `kg` / `g` unit switch.
+- **Real-Time Updates**: Subscribes to `GET /api/events/stream` to display live weigh-in toasts and automatically refresh the active profile's analytics.
 
-### `npm start`
+## Development
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+```bash
+npm install
+npm run dev
+```
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+The Vite dev server runs on `http://localhost:3000` and proxies `/api` requests to `http://localhost:8080`. Override the API base URL with `VITE_API_BASE_URL` when needed.
 
-### `npm test`
+## Scripts
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+- `npm run dev` — Start the Vite development server
+- `npm run build` — Run TypeScript type-checking and build the production bundle into `dist/`
+- `npm run preview` — Preview the production build locally
+- `npm run test` — Run unit and component tests via Vitest
+- `npm run typecheck` — Run `tsc --noEmit`
 
-### `npm run build`
+## Container Build
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+```bash
+docker build -t smart-scale-dashboard .
+```
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
-
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
-
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+The production container serves the compiled SPA via Nginx on port `80`, reverse-proxying `/api/` and `/api/events/stream` (with SSE buffering disabled) to `http://hub-service:8080`.
