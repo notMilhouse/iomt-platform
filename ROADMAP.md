@@ -22,7 +22,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
   - `face-inference`, `edge/simulator`, and `edge/builder` (`pytest`)
   - `edge/firmware` native host unit tests (`test_host/`)
 - [x] **Production Deployment Profile**: `docker-compose.prod.yml` with TLS termination, secret management, pinned image tags, and backup scripts
-- [ ] **Container Registry Publishing**: Publish versioned images to GHCR on git tag pushes
+- [x] **Container Registry Publishing**: Publish versioned images to GHCR on git tag pushes
 
 ---
 
