@@ -1,0 +1,43 @@
+# Production Compose override:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Enforces restart policies, non-dev Spring profile, and conservative memory limits.
+
+services:
+  postgres:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  mosquitto:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+
+  face-inference:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  hub-service:
+    restart: always
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_FLYWAY_LOCATIONS: classpath:db/migration
+    deploy:
+      resources:
+        limits:
+          memory: 1024M
+
+  web-dashboard:
+    restart: always
+    deploy:
+      resources:
+        limits:
+          memory: 128M
