@@ -73,6 +73,31 @@ class JPAHealthMetricRepository(
         return springDataRepository.findAll(spec, sort).map { it.toDomain() }
     }
 
+    override fun findByClusterIds(
+        clusterIds: Collection<UUID>,
+        metricType: String?,
+        from: Instant?,
+        to: Instant?
+    ): List<HealthMetric> {
+        if (clusterIds.isEmpty()) return emptyList()
+        val spec = Specification<HealthMetricJPAEntity> { root, _, cb ->
+            val predicates = mutableListOf<Predicate>()
+            predicates += root.get<UUID>("clusterId").`in`(clusterIds)
+            if (!metricType.isNullOrBlank()) {
+                predicates += cb.equal(root.get<String>("metricType"), metricType.trim().uppercase())
+            }
+            if (from != null) {
+                predicates += cb.greaterThanOrEqualTo(root.get("measuredAt"), from)
+            }
+            if (to != null) {
+                predicates += cb.lessThanOrEqualTo(root.get("measuredAt"), to)
+            }
+            cb.and(*predicates.toTypedArray())
+        }
+        val sort = Sort.by(Sort.Direction.DESC, "measuredAt")
+        return springDataRepository.findAll(spec, sort).map { it.toDomain() }
+    }
+
     override fun deleteById(id: UUID) {
         springDataRepository.deleteById(id)
     }

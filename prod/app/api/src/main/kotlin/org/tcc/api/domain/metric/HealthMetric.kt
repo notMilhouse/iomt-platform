@@ -70,5 +70,11 @@ interface HealthMetricRepository {
         from: Instant? = null,
         to: Instant? = null
     ): List<HealthMetric>
+    fun findByClusterIds(
+        clusterIds: Collection<UUID>,
+        metricType: String? = null,
+        from: Instant? = null,
+        to: Instant? = null
+    ): List<HealthMetric>
     fun deleteById(id: UUID)
 }

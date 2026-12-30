@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.PutMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
+import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.tcc.api.application.device.DeviceService
 import org.tcc.api.application.device.dto.ClusterResponse
@@ -20,13 +21,18 @@ import org.tcc.api.application.device.dto.CreateClusterRequest
 import org.tcc.api.application.device.dto.DeviceResponse
 import org.tcc.api.application.device.dto.UpdateClusterRequest
 import org.tcc.api.application.device.dto.UpdateDeviceRequest
+import org.tcc.api.application.metric.HealthMetricService
+import org.tcc.api.application.metric.dto.HealthMetricResponse
+import org.tcc.api.application.metric.dto.SubtreeMetricSummaryResponse
 import org.tcc.api.infrastructure.security.AuthenticatedUser
+import java.time.Instant
 
 @RestController
 @RequestMapping("/api")
 @Tag(name = "Devices & Clusters", description = "IoMT device registry, live presence status, and cluster topology")
 class DeviceController(
-    private val deviceService: DeviceService
+    private val deviceService: DeviceService,
+    private val healthMetricService: HealthMetricService
 ) {
 
     @GetMapping("/devices")
@@ -91,4 +97,30 @@ class DeviceController(
         @PathVariable slug: String
     ): ResponseEntity<List<DeviceResponse>> =
         ResponseEntity.ok(deviceService.getSubtreeDevices(user.householdId, slug))
+
+    @GetMapping("/clusters/{slug}/subtree/metrics")
+    @Operation(summary = "List health metrics emitted from a cluster/zone and all of its descendants")
+    fun getSubtreeMetrics(
+        @AuthenticationPrincipal user: AuthenticatedUser,
+        @PathVariable slug: String,
+        @RequestParam(required = false) metricType: String?,
+        @RequestParam(required = false) from: Instant?,
+        @RequestParam(required = false) to: Instant?,
+        @RequestParam(defaultValue = "500") limit: Int
+    ): ResponseEntity<List<HealthMetricResponse>> =
+        ResponseEntity.ok(
+            healthMetricService.listByClusterSubtree(user.householdId, slug, metricType, from, to, limit)
+        )
+
+    @GetMapping("/clusters/{slug}/subtree/metrics/summary")
+    @Operation(summary = "Summarize health metrics (count, avg, min, max) across a cluster/zone subtree")
+    fun getSubtreeMetricsSummary(
+        @AuthenticationPrincipal user: AuthenticatedUser,
+        @PathVariable slug: String,
+        @RequestParam(required = false) from: Instant?,
+        @RequestParam(required = false) to: Instant?
+    ): ResponseEntity<SubtreeMetricSummaryResponse> =
+        ResponseEntity.ok(
+            healthMetricService.summarizeByClusterSubtree(user.householdId, slug, from, to)
+        )
 }
