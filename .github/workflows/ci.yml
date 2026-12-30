@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "feat/**", "chore/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  hub-service:
+    name: HubService (Kotlin / Gradle)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prod/app/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Run unit tests
+        run: ./gradlew test --tests "org.tcc.api.domain.*" --tests "org.tcc.api.application.*"
+
+  web-dashboard:
+    name: Web Dashboard (Vite / TypeScript)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prod/app/web/weight-tracker-dashboard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: prod/app/web/weight-tracker-dashboard/package-lock.json
+      - run: npm ci
+      - run: npm run build
+      - run: npm test -- --run
+
+  python-services:
+    name: Python (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: face-inference
+            dir: prod/app/inference
+          - name: edge-simulator
+            dir: prod/edge/simulator
+          - name: edge-builder
+            dir: prod/edge/builder
+    defaults:
+      run:
+        working-directory: ${{ matrix.dir }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --dev
+      - run: uv run pytest
