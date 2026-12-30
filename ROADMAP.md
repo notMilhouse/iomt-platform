@@ -39,7 +39,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 
 ## Research & Academic Vertical
 
-- [ ] **Reproducible Benchmark Suite**: End-to-end latency, MQTT throughput, and `pgvector` HNSW recall/QPS benchmarks across simulated cluster sizes (10, 100, 1,000+ modules)
+- [x] **Reproducible Benchmark Suite**: End-to-end latency, MQTT throughput, and `pgvector` HNSW recall/QPS benchmarks across simulated cluster sizes (10, 100, 1,000+ modules)
 - [ ] **Draft Paper 1**: Privacy-by-Design Edge Biometric Extraction on Constrained Microcontrollers (ESP32-S3)
 - [ ] **Draft Paper 2**: Comparative Storage Evaluation for Hierarchical IoMT Telemetry (PostgreSQL vs. TimescaleDB vs. Cassandra/ScyllaDB)
 
@@ -49,3 +49,4 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 
 - [ ] **Runtime `*_FILE` Secret Loading**: Update `prod/fog/init-auth.sh` and `HubService` Spring configuration to read mounted Docker secrets from `/run/secrets/*` (`POSTGRES_PASSWORD_FILE`, `JWT_SECRET_FILE`, `MQTT_*_PASS_FILE`) directly without requiring env var fallbacks
 - [ ] **Live Cassandra/ScyllaDB Driver Implementation**: Add a concrete `CqlSession`-backed `CassandraMetricStore` (optional Gradle dependency/profile) and Testcontainers ScyllaDB integration test when write rates exceed single-node PostgreSQL/TimescaleDB capacity
+- [ ] **Live Benchmark Adapters**: Extend `benchmarks/run_benchmarks.py` with `--mode live` adapters targeting a real MQTT broker (Mosquitto/EMQX), `HubService` HTTP API, and PostgreSQL `pgvector` HNSW index
