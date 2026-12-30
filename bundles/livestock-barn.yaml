@@ -1,0 +1,23 @@
+bundleId: livestock-barn
+name: Livestock & Agriculture Barn Bundle
+description: Environmental monitoring, heat-stress automation, and animal weight tracking across barns and pens.
+topology:
+  levels: [SITE, ZONE, BARN, PEN]
+metrics:
+  - TEMP_C
+  - HUMIDITY_PCT
+  - NH3_PPM
+  - WEIGHT_KG
+  - WATER_L
+sduiPreset: livestock-barn-overview
+governance:
+  auditLogEnabled: true
+  retentionDays: 365
+  requireTls: false
+defaultRules:
+  - name: Heat Stress Fan Trigger
+    metricType: TEMP_C
+    comparator: GTE
+    threshold: 30.0
+    actionType: MQTT_COMMAND
+    cooldownSeconds: 300
