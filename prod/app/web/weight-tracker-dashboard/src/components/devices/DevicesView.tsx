@@ -4,7 +4,9 @@ import {
   Check,
   Clock,
   Cpu,
+  FolderTree,
   Layers,
+  LayoutGrid,
   Pencil,
   RefreshCw,
   Server,
@@ -13,11 +15,19 @@ import {
   X,
 } from 'lucide-react';
 import { formatApiErrorMessage } from '../../api/client';
-import type { DeviceModuleResponse } from '../../types/api';
+import type {
+  ClusterTreeNodeResponse,
+  DeviceModuleResponse,
+} from '../../types/api';
 import { formatDateTime } from '../../utils/dates';
+import { TopologyTreeView } from './TopologyTreeView';
 
 export interface DevicesViewProps {
   devices: DeviceModuleResponse[];
+  topologyTree?: ClusterTreeNodeResponse[];
+  isLoadingTree?: boolean;
+  treeError?: string | null;
+  onRefreshTree?: () => void;
   isAdmin: boolean;
   isLoading: boolean;
   error: string | null;
@@ -44,12 +54,17 @@ function formatCapabilityValue(value: unknown): string {
 
 export function DevicesView({
   devices,
+  topologyTree = [],
+  isLoadingTree = false,
+  treeError = null,
+  onRefreshTree,
   isAdmin,
   isLoading,
   error,
   onRetry,
   onRenameDevice,
 }: DevicesViewProps) {
+  const [viewMode, setViewMode] = useState<'cards' | 'tree'>('cards');
   const [editingDeviceId, setEditingDeviceId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [renameError, setRenameError] = useState<string | null>(null);
@@ -147,6 +162,40 @@ export function DevicesView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <div
+              role="tablist"
+              aria-label="Devices display mode"
+              className="inline-flex rounded-xl border border-slate-200 bg-slate-50 p-0.5"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'cards'}
+                onClick={() => setViewMode('cards')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                  viewMode === 'cards'
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" aria-hidden="true" />
+                Cards
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={viewMode === 'tree'}
+                onClick={() => setViewMode('tree')}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition-colors ${
+                  viewMode === 'tree'
+                    ? 'bg-white text-indigo-700 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FolderTree className="h-3.5 w-3.5" aria-hidden="true" />
+                Topology Tree
+              </button>
+            </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
               <span
                 className="h-2 w-2 rounded-full bg-emerald-500"
@@ -163,12 +212,15 @@ export function DevicesView({
             </span>
             <button
               type="button"
-              onClick={onRetry}
-              disabled={isLoading}
+              onClick={() => {
+                onRetry();
+                onRefreshTree?.();
+              }}
+              disabled={isLoading || isLoadingTree}
               className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50"
             >
               <RefreshCw
-                className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`}
+                className={`h-3.5 w-3.5 ${isLoading || isLoadingTree ? 'animate-spin' : ''}`}
                 aria-hidden="true"
               />
               Refresh
@@ -177,7 +229,15 @@ export function DevicesView({
         </div>
       </section>
 
-      {isLoading ? (
+      {viewMode === 'tree' ? (
+        <TopologyTreeView
+          tree={topologyTree}
+          devices={devices}
+          isLoading={isLoadingTree}
+          error={treeError}
+          onRetry={() => (onRefreshTree ? onRefreshTree() : onRetry())}
+        />
+      ) : isLoading ? (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2" aria-busy="true">
           {[0, 1, 2, 3].map((idx) => (
             <div

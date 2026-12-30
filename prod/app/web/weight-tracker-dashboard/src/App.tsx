@@ -32,6 +32,7 @@ import { DeleteProfileModal } from './components/profiles/DeleteProfileModal';
 import { EditProfileModal } from './components/profiles/EditProfileModal';
 import { ProfileToolbar } from './components/profiles/ProfileToolbar';
 import { useAuth } from './context/AuthContext';
+import { useClusterTree } from './hooks/useClusterTree';
 import { useDevices } from './hooks/useDevices';
 import { useEmbeddings } from './hooks/useEmbeddings';
 import { useLiveMeasurements } from './hooks/useLiveMeasurements';
@@ -156,6 +157,13 @@ function AuthenticatedDashboard({
     refreshDevices,
     updateDevice,
   } = useDevices(true);
+
+  const {
+    tree: topologyTree,
+    isLoadingTree,
+    treeError,
+    refreshTree,
+  } = useClusterTree(activeTab === 'devices');
 
   const handleUnitChange = useCallback((nextUnit: WeightUnit) => {
     setUnit(nextUnit);
@@ -636,6 +644,10 @@ function AuthenticatedDashboard({
         {activeTab === 'devices' && (
           <DevicesView
             devices={devices}
+            topologyTree={topologyTree}
+            isLoadingTree={isLoadingTree}
+            treeError={treeError}
+            onRefreshTree={() => void refreshTree()}
             isAdmin={user.role === 'ADMIN'}
             isLoading={isLoadingDevices}
             error={devicesError}

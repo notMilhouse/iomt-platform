@@ -93,6 +93,27 @@ export interface UpdateDeviceRequest {
   clusterId?: string;
 }
 
+export type ClusterNodeType =
+  | 'SITE'
+  | 'BUILDING'
+  | 'FLOOR'
+  | 'WARD'
+  | 'ROOM'
+  | 'CLUSTER';
+
+export interface ClusterTreeNodeResponse {
+  id: string;
+  slug: string;
+  name: string;
+  location: string | null;
+  nodeType: ClusterNodeType | string;
+  path: string;
+  directDeviceCount: number;
+  subtreeDeviceCount: number;
+  onlineDeviceCount: number;
+  children: ClusterTreeNodeResponse[];
+}
+
 export interface UnassignedMeasurementResponse {
   id: string;
   deviceId: string;

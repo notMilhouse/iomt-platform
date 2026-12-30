@@ -33,7 +33,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 - [x] **Hierarchical REST API**: Create/list/update/tree endpoints for zones & clusters with recursive rollup queries
 - [x] **Multi-Cluster Simulator**: Simulate hospital-scale hierarchies (`site → floor → room → modules`) publishing over `iomt/v1`
 - [x] **Optional High-Throughput Time-Series Adapter**: Add opt-in Cassandra/ScyllaDB Spring profile (`app.storage.timeseries=cassandra`) when multi-hospital write rates exceed single-node PostgreSQL/TimescaleDB capacity
-- [ ] **Dashboard Topology Tree View**: Interactive tree explorer (`Site → Floor → Room → Modules`) in `web-dashboard`
+- [x] **Dashboard Topology Tree View**: Interactive tree explorer (`Site → Floor → Room → Modules`) in `web-dashboard`
 
 ---
 
