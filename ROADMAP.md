@@ -16,7 +16,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 
 ## CI/CD & Deployment Vertical
 
-- [ ] **GitHub Actions CI**: Automated workflows for:
+- [x] **GitHub Actions CI**: Automated workflows for:
   - `HubService` (`./gradlew test` + Docker build check)
   - `web-dashboard` (`npm ci && npm run build && npm test`)
   - `face-inference`, `edge/simulator`, and `edge/builder` (`pytest`)

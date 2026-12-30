@@ -22,6 +22,21 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run unit tests
         run: ./gradlew test --tests "org.tcc.api.domain.*" --tests "org.tcc.api.application.*"
+      - name: Build Docker image
+        run: docker build -t iomt-hub-service:ci .
+
+  edge-firmware-host-tests:
+    name: Edge Firmware (Native Host Unit Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: prod/edge/firmware/test_host
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and build host tests
+        run: cmake -S . -B build && cmake --build build
+      - name: Run host tests
+        run: ctest --test-dir build --output-on-failure
 
   web-dashboard:
     name: Web Dashboard (Vite / TypeScript)
