@@ -13,6 +13,20 @@ interface SpringDataClusterRepository : JpaRepository<ClusterJPAEntity, UUID> {
     fun findByIdAndHouseholdId(id: UUID, householdId: UUID): ClusterJPAEntity?
     fun findBySlug(slug: String): ClusterJPAEntity?
     fun findAllByHouseholdIdOrderByCreatedAtAsc(householdId: UUID): List<ClusterJPAEntity>
+
+    @Query(
+        """
+        SELECT c
+        FROM ClusterJPAEntity c
+        WHERE c.householdId = :householdId
+          AND (c.path = :exactPath OR c.path LIKE CONCAT(:exactPath, '/%'))
+        ORDER BY c.path ASC
+        """
+    )
+    fun findSubtreeByPath(
+        @Param("householdId") householdId: UUID,
+        @Param("exactPath") exactPath: String
+    ): List<ClusterJPAEntity>
 }
 
 @Repository

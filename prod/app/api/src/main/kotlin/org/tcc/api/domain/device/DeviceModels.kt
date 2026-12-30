@@ -3,37 +3,78 @@ package org.tcc.api.domain.device
 import java.time.Instant
 import java.util.UUID
 
+enum class ClusterNodeType {
+    SITE,
+    BUILDING,
+    FLOOR,
+    WARD,
+    ROOM,
+    CLUSTER;
+
+    companion object {
+        fun fromString(raw: String?): ClusterNodeType {
+            val normalized = raw?.trim()?.uppercase()?.takeIf { it.isNotEmpty() } ?: return CLUSTER
+            return entries.firstOrNull { it.name == normalized }
+                ?: throw IllegalArgumentException(
+                    "Invalid nodeType '$raw'. Allowed values: ${entries.joinToString(", ") { it.name }}."
+                )
+        }
+    }
+}
+
 data class Cluster(
     val id: UUID,
     val householdId: UUID,
     val slug: String,
     val name: String,
     val location: String?,
-    val createdAt: Instant
+    val createdAt: Instant,
+    val parentId: UUID? = null,
+    val nodeType: ClusterNodeType = ClusterNodeType.CLUSTER,
+    val path: String = "/${slug.trim().lowercase()}"
 ) {
     init {
         require(slug.isNotBlank() && slug.length <= 64) { "Cluster slug must be 1..64 characters." }
         require(name.isNotBlank() && name.length <= 100) { "Cluster name must be 1..100 characters." }
+        require(path.startsWith("/") && path.length <= 512) { "Cluster path must start with '/' and be <= 512 characters." }
     }
 
     companion object {
         const val DEFAULT_CLUSTER_SLUG = "home-main"
         val DEFAULT_CLUSTER_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000010")
 
+        fun buildPath(parentPath: String?, slug: String): String {
+            val cleanSlug = slug.trim().lowercase()
+            return if (parentPath.isNullOrBlank() || parentPath == "/") {
+                "/$cleanSlug"
+            } else {
+                "${parentPath.trimEnd('/')}/$cleanSlug"
+            }
+        }
+
         fun create(
             householdId: UUID,
             slug: String,
             name: String,
             location: String? = null,
-            now: Instant = Instant.now()
-        ): Cluster = Cluster(
-            id = UUID.randomUUID(),
-            householdId = householdId,
-            slug = slug.trim().lowercase(),
-            name = name.trim(),
-            location = location?.trim()?.takeIf { it.isNotEmpty() },
-            createdAt = now
-        )
+            now: Instant = Instant.now(),
+            parentId: UUID? = null,
+            nodeType: ClusterNodeType = ClusterNodeType.CLUSTER,
+            parentPath: String? = null
+        ): Cluster {
+            val cleanSlug = slug.trim().lowercase()
+            return Cluster(
+                id = UUID.randomUUID(),
+                householdId = householdId,
+                slug = cleanSlug,
+                name = name.trim(),
+                location = location?.trim()?.takeIf { it.isNotEmpty() },
+                createdAt = now,
+                parentId = parentId,
+                nodeType = nodeType,
+                path = buildPath(parentPath, cleanSlug)
+            )
+        }
     }
 }
 
@@ -90,6 +131,7 @@ interface ClusterRepository {
     fun findByIdAndHouseholdId(id: UUID, householdId: UUID): Cluster?
     fun findBySlug(slug: String): Cluster?
     fun findAllByHouseholdId(householdId: UUID): List<Cluster>
+    fun findByHouseholdIdAndPathPrefix(householdId: UUID, pathPrefix: String): List<Cluster>
 }
 
 interface DeviceModuleRepository {

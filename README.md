@@ -17,6 +17,8 @@ Full-stack, privacy-by-design **Edge → Fog → Application** IoMT platform evo
   - `inference/` — Shared `face-core` Python library + FastAPI ONNX in-memory extraction service (zero image persistence).
   - `web/weight-tracker-dashboard/` — Vite 6 + React 19 + TypeScript + Tailwind dashboard with JWT auth, Recharts weight & IoMT trend analytics, multi-photo & browser webcam face enrollment, Unassigned Queue, live Devices fleet view, SSE real-time updates, and Nginx reverse proxy.
 - **Specifications & Plans (`docs/`)**: Complete layer specifications and phased roadmaps ([docs/README.md](./docs/README.md)).
+- **Roadmap & Verticals ([ROADMAP.md](./ROADMAP.md))**: Upcoming releases, CI/CD, hierarchical topology (`Module → Cluster → Zone → Site`), and research tracks.
+- **Architecture Proposals**: [01 — Hierarchical Topology & Storage Engine Selection (PostgreSQL vs. TimescaleDB vs. Cassandra/ScyllaDB)](./docs/proposals/01-hierarchical-topology-and-storage.md).
 
 ## Quick Start
 
