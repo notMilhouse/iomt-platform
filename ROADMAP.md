@@ -10,7 +10,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 - [x] `v2.0.0` — Core Platform Refactor (Vite/TS Dashboard, Flyway/OpenAPI/SSE, Webcam Simulator)
 - [x] `v3.0.0` — Security (JWT/RBAC, MQTTS TLS), Device Registry, Unassigned Queue, Multi-Metric IoMT (`iomt/v1`), ESP32-S3 Firmware & `edge-builder` CLI
 - [x] **GitHub Releases**: Publish formatted GitHub Release notes for `v1.0.0`, `v2.0.0`, and `v3.0.0` from their existing annotated tags
-- [ ] **`v4.0.0` (In Progress — `feat/hierarchical-topology`)**: Hierarchical Cluster/Zone Topology, Storage Architecture Decision & Multi-Cluster Simulation
+- [x] **`v4.0.0`**: Hierarchical Cluster/Zone Topology, Storage Architecture Decision & Multi-Cluster Simulation
 
 ---
 
