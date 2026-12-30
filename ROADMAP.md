@@ -41,7 +41,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 
 - [x] **Reproducible Benchmark Suite**: End-to-end latency, MQTT throughput, and `pgvector` HNSW recall/QPS benchmarks across simulated cluster sizes (10, 100, 1,000+ modules)
 - [x] **Draft Paper 1**: Privacy-by-Design Edge Biometric Extraction on Constrained Microcontrollers (ESP32-S3) ([docs/papers/01-privacy-by-design-edge-biometrics.md](./docs/papers/01-privacy-by-design-edge-biometrics.md))
-- [ ] **Draft Paper 2**: Comparative Storage Evaluation for Hierarchical IoMT Telemetry (PostgreSQL vs. TimescaleDB vs. Cassandra/ScyllaDB)
+- [x] **Draft Paper 2**: Comparative Storage Evaluation for Hierarchical IoMT Telemetry (PostgreSQL vs. TimescaleDB vs. Cassandra/ScyllaDB) ([docs/papers/02-comparative-storage-hierarchical-iomt.md](./docs/papers/02-comparative-storage-hierarchical-iomt.md))
 
 ---
 
@@ -51,3 +51,4 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 - [ ] **Live Cassandra/ScyllaDB Driver Implementation**: Add a concrete `CqlSession`-backed `CassandraMetricStore` (optional Gradle dependency/profile) and Testcontainers ScyllaDB integration test when write rates exceed single-node PostgreSQL/TimescaleDB capacity
 - [ ] **Live Benchmark Adapters**: Extend `benchmarks/run_benchmarks.py` with `--mode live` adapters targeting a real MQTT broker (Mosquitto/EMQX), `HubService` HTTP API, and PostgreSQL `pgvector` HNSW index
 - [ ] **ESP32-S3 Hardware-in-the-Loop Traces (Paper 1)**: Capture real inference latency, power consumption, heap stability, and `espdl:mfn_s8:v1` vs. `w600k_mbf` cosine-similarity distributions on physical hardware to populate Paper 1's empirical results section
+- [ ] **Live Storage Engine Benchmarks (Paper 2)**: Run identical hospital-scale subtree rollup and ingestion workloads against containerized PostgreSQL 17, TimescaleDB, and ScyllaDB instances to populate empirical p95/p99 latency and compression tables in Paper 2
