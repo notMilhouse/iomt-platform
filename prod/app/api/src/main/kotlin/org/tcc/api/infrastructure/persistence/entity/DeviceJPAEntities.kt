@@ -5,6 +5,7 @@ import jakarta.persistence.Entity
 import jakarta.persistence.Id
 import jakarta.persistence.Table
 import org.tcc.api.domain.device.Cluster
+import org.tcc.api.domain.device.ClusterNodeType
 import org.tcc.api.domain.device.DeviceModule
 import java.time.Instant
 import java.util.UUID
@@ -28,6 +29,15 @@ class ClusterJPAEntity(
     @Column(name = "location", length = 200)
     var location: String?,
 
+    @Column(name = "parent_id")
+    var parentId: UUID? = null,
+
+    @Column(name = "node_type", nullable = false, length = 32)
+    var nodeType: String = ClusterNodeType.CLUSTER.name,
+
+    @Column(name = "path", nullable = false, length = 512)
+    var path: String = "/$slug",
+
     @Column(name = "created_at", nullable = false, updatable = false)
     val createdAt: Instant
 ) {
@@ -37,7 +47,10 @@ class ClusterJPAEntity(
         slug = slug,
         name = name,
         location = location,
-        createdAt = createdAt
+        createdAt = createdAt,
+        parentId = parentId,
+        nodeType = ClusterNodeType.fromString(nodeType),
+        path = path
     )
 
     companion object {
@@ -47,6 +60,9 @@ class ClusterJPAEntity(
             slug = cluster.slug,
             name = cluster.name,
             location = cluster.location,
+            parentId = cluster.parentId,
+            nodeType = cluster.nodeType.name,
+            path = cluster.path,
             createdAt = cluster.createdAt
         )
     }

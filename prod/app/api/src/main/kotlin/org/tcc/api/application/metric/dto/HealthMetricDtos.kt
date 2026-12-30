@@ -84,3 +84,21 @@ data class HealthMetricResponse(
         }
     }
 }
+
+data class MetricAggregateSummary(
+    val metricType: String,
+    val unit: String,
+    val count: Long,
+    val avg: Double,
+    val min: Double,
+    val max: Double,
+    val latestAt: Instant
+)
+
+data class SubtreeMetricSummaryResponse(
+    val clusterSlug: String,
+    val path: String,
+    val descendantClusterCount: Int,
+    val totalReadings: Long,
+    val metrics: List<MetricAggregateSummary>
+)

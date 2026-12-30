@@ -1,0 +1,44 @@
+# Project Roadmap & Verticals
+
+This roadmap tracks upcoming engineering, release, deployment, and research tasks organized by vertical.
+
+---
+
+## Release & Repository Vertical
+
+- [x] `v1.0.0` — Complete Smart Scale IoT Proof of Concept (Edge, Fog, Application)
+- [x] `v2.0.0` — Core Platform Refactor (Vite/TS Dashboard, Flyway/OpenAPI/SSE, Webcam Simulator)
+- [x] `v3.0.0` — Security (JWT/RBAC, MQTTS TLS), Device Registry, Unassigned Queue, Multi-Metric IoMT (`iomt/v1`), ESP32-S3 Firmware & `edge-builder` CLI
+- [ ] **GitHub Releases**: Publish formatted GitHub Release notes for `v1.0.0`, `v2.0.0`, and `v3.0.0` from their existing annotated tags
+- [ ] **`v4.0.0` (In Progress — `feat/hierarchical-topology`)**: Hierarchical Cluster/Zone Topology, Storage Architecture Decision & Multi-Cluster Simulation
+
+---
+
+## CI/CD & Deployment Vertical
+
+- [ ] **GitHub Actions CI**: Automated workflows for:
+  - `HubService` (`./gradlew test` + Docker build check)
+  - `web-dashboard` (`npm ci && npm run build && npm test`)
+  - `face-inference`, `edge/simulator`, and `edge/builder` (`pytest`)
+  - `edge/firmware` native host unit tests (`test_host/`)
+- [ ] **Production Deployment Profile**: `docker-compose.prod.yml` with TLS termination, secret management, pinned image tags, and backup scripts
+- [ ] **Container Registry Publishing**: Publish versioned images to GHCR on git tag pushes
+
+---
+
+## Architecture & Scale Vertical (Modules → Clusters → Zones)
+
+- [x] **Architecture Proposal**: Compare PostgreSQL + `pgvector`, TimescaleDB, Apache Cassandra, and ScyllaDB for hierarchical IoMT topology ([docs/proposals/01-hierarchical-topology-and-storage.md](./docs/proposals/01-hierarchical-topology-and-storage.md))
+- [x] **Flyway Migration (`V6__hierarchical_topology.sql`)**: Add `parent_id`, `node_type`, and materialized `path` to `cluster`
+- [x] **Hierarchical REST API**: Create/list/update/tree endpoints for zones & clusters with recursive rollup queries
+- [x] **Multi-Cluster Simulator**: Simulate hospital-scale hierarchies (`site → floor → room → modules`) publishing over `iomt/v1`
+- [ ] **Optional High-Throughput Time-Series Adapter**: Add opt-in Cassandra/ScyllaDB Spring profile (`app.storage.timeseries=cassandra`) when multi-hospital write rates exceed single-node PostgreSQL/TimescaleDB capacity
+- [ ] **Dashboard Topology Tree View**: Interactive tree explorer (`Site → Floor → Room → Modules`) in `web-dashboard`
+
+---
+
+## Research & Academic Vertical
+
+- [ ] **Reproducible Benchmark Suite**: End-to-end latency, MQTT throughput, and `pgvector` HNSW recall/QPS benchmarks across simulated cluster sizes (10, 100, 1,000+ modules)
+- [ ] **Draft Paper 1**: Privacy-by-Design Edge Biometric Extraction on Constrained Microcontrollers (ESP32-S3)
+- [ ] **Draft Paper 2**: Comparative Storage Evaluation for Hierarchical IoMT Telemetry (PostgreSQL vs. TimescaleDB vs. Cassandra/ScyllaDB)

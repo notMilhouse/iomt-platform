@@ -73,22 +73,76 @@ data class DeviceResponse(
     }
 }
 
+data class CreateClusterRequest(
+    @field:Size(min = 1, max = 64, message = "Cluster slug must be between 1 and 64 characters.")
+    val slug: String,
+
+    @field:Size(min = 1, max = 100, message = "Cluster name must be between 1 and 100 characters.")
+    val name: String,
+
+    @field:Size(max = 200, message = "Location must not exceed 200 characters.")
+    val location: String? = null,
+
+    val parentSlug: String? = null,
+
+    val nodeType: String? = "CLUSTER"
+)
+
+data class UpdateClusterRequest(
+    @field:Size(min = 1, max = 100, message = "Cluster name must be between 1 and 100 characters.")
+    val name: String? = null,
+
+    @field:Size(max = 200, message = "Location must not exceed 200 characters.")
+    val location: String? = null,
+
+    val parentSlug: String? = null,
+
+    val clearParent: Boolean = false,
+
+    val nodeType: String? = null
+)
+
 data class ClusterResponse(
     val id: UUID,
     val slug: String,
     val name: String,
     val location: String?,
+    val parentId: UUID?,
+    val nodeType: String,
+    val path: String,
     val deviceCount: Long,
+    val subtreeDeviceCount: Long,
     val createdAt: Instant
 ) {
     companion object {
-        fun from(cluster: Cluster, deviceCount: Long): ClusterResponse = ClusterResponse(
+        fun from(
+            cluster: Cluster,
+            deviceCount: Long,
+            subtreeDeviceCount: Long = deviceCount
+        ): ClusterResponse = ClusterResponse(
             id = cluster.id,
             slug = cluster.slug,
             name = cluster.name,
             location = cluster.location,
+            parentId = cluster.parentId,
+            nodeType = cluster.nodeType.name,
+            path = cluster.path,
             deviceCount = deviceCount,
+            subtreeDeviceCount = subtreeDeviceCount,
             createdAt = cluster.createdAt
         )
     }
 }
+
+data class ClusterTreeNodeResponse(
+    val id: UUID,
+    val slug: String,
+    val name: String,
+    val location: String?,
+    val nodeType: String,
+    val path: String,
+    val directDeviceCount: Long,
+    val subtreeDeviceCount: Long,
+    val onlineDeviceCount: Long,
+    val children: List<ClusterTreeNodeResponse> = emptyList()
+)

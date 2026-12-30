@@ -29,6 +29,9 @@ class JPAClusterRepository(
 
     override fun findAllByHouseholdId(householdId: UUID): List<Cluster> =
         springDataRepository.findAllByHouseholdIdOrderByCreatedAtAsc(householdId).map { it.toDomain() }
+
+    override fun findByHouseholdIdAndPathPrefix(householdId: UUID, pathPrefix: String): List<Cluster> =
+        springDataRepository.findSubtreeByPath(householdId, pathPrefix.trimEnd('/')).map { it.toDomain() }
 }
 
 @Component
