@@ -94,3 +94,10 @@ object RuleEvaluator {
         }
     }
 }
+
+interface AutomationRuleRepository {
+    fun save(rule: AutomationRule): AutomationRule
+    fun findByIdAndHouseholdId(id: UUID, householdId: UUID): AutomationRule?
+    fun findAllByHouseholdId(householdId: UUID, metricType: String? = null): List<AutomationRule>
+    fun deleteById(id: UUID)
+}
