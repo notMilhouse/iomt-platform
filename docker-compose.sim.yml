@@ -1,0 +1,16 @@
+# Docker-native ESP32 / IoMT topology simulator override:
+#   docker compose -f docker-compose.yml -f docker-compose.sim.yml up -d --build esp-simulator
+#
+# Runs a containerized virtual edge fleet without needing physical ESP32 hardware.
+
+services:
+  esp-simulator:
+    build:
+      context: ./prod/edge/simulator
+      dockerfile: Dockerfile
+    environment:
+      API_URL: http://hub-service:8080
+    command: ["--dry-run"]
+    depends_on:
+      - hub-service
+    restart: "no"

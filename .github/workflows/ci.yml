@@ -61,3 +61,18 @@ jobs:
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen --dev
       - run: uv run pytest
+
+  docker-compose-validate:
+    name: Docker Compose & Simulator Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare example env
+        run: cp .env.example .env
+      - name: Validate Compose manifests
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.prod.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.sim.yml config -q
+      - name: Build ESP simulator image
+        run: docker build -t iomt-esp-simulator:ci ./prod/edge/simulator
