@@ -1,0 +1,23 @@
+bundleId: hospital-ward
+name: Hospital & Clinic Ward Monitoring Bundle
+description: Privacy-by-design patient vitals and smart scale monitoring with room/floor/building hierarchy.
+topology:
+  levels: [SITE, BUILDING, FLOOR, WARD, ROOM]
+metrics:
+  - WEIGHT_KG
+  - SPO2_PCT
+  - BP_SYS_MMHG
+  - BP_DIA_MMHG
+  - TEMP_C
+sduiPreset: hospital-ward-overview
+governance:
+  auditLogEnabled: true
+  retentionDays: 365
+  requireTls: true
+defaultRules:
+  - name: Low SpO2 Alert
+    metricType: SPO2_PCT
+    comparator: LT
+    threshold: 92.0
+    actionType: ALERT
+    cooldownSeconds: 60

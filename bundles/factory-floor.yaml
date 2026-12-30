@@ -1,0 +1,22 @@
+bundleId: factory-floor
+name: Industrial Factory Floor Bundle
+description: Distributed equipment telemetry, overheat protection, and shift-level zone rollups.
+topology:
+  levels: [SITE, BUILDING, FLOOR, LINE, STATION]
+metrics:
+  - TEMP_C
+  - VIBRATION_RMS
+  - POWER_KW
+  - HUMIDITY_PCT
+sduiPreset: factory-line-overview
+governance:
+  auditLogEnabled: true
+  retentionDays: 730
+  requireTls: true
+defaultRules:
+  - name: Motor Overheat Shutdown Command
+    metricType: TEMP_C
+    comparator: GTE
+    threshold: 85.0
+    actionType: MQTT_COMMAND
+    cooldownSeconds: 120
