@@ -271,3 +271,7 @@ out/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Production secrets & backups
+secrets/
+backups/

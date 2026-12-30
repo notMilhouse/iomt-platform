@@ -1,43 +1,135 @@
 # Production Compose override:
-#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 #
-# Enforces restart policies, non-dev Spring profile, and conservative memory limits.
+# Provides TLS termination (Caddy), Docker secret declarations, pinned image
+# tags, restart policies, hardened defaults, log rotation, and memory limits.
+#
+# Required secret files under ./secrets/ (gitignored):
+#   postgres_password.txt
+#   jwt_secret.txt
+#   mqtt_hub_pass.txt
+#   mqtt_device_pass.txt
+#   mqtt_health_pass.txt
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   postgres:
+    image: pgvector/pgvector:0.8.0-pg17
     restart: always
+    logging: *default-logging
+    secrets:
+      - postgres_password
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    ports: !reset []
     deploy:
       resources:
         limits:
           memory: 1024M
 
   mosquitto:
+    image: eclipse-mosquitto:2.0.21
     restart: always
+    logging: *default-logging
+    secrets:
+      - mqtt_hub_pass
+      - mqtt_device_pass
+      - mqtt_health_pass
+    environment:
+      MQTT_TLS_ENABLED: "true"
+      MQTT_HUB_PASS_FILE: /run/secrets/mqtt_hub_pass
+      MQTT_DEVICE_PASS_FILE: /run/secrets/mqtt_device_pass
+      MQTT_HEALTH_PASS_FILE: /run/secrets/mqtt_health_pass
+    ports: !override
+      - "${MQTT_TLS_PORT:-8883}:8883"
     deploy:
       resources:
         limits:
           memory: 256M
 
   face-inference:
+    image: ${IMAGE_REGISTRY:-ghcr.io/umgabrielcarvalho/iomt-platform}/face-inference:${IMAGE_TAG:-v4.0.0}
     restart: always
+    logging: *default-logging
+    ports: !reset []
     deploy:
       resources:
         limits:
           memory: 1024M
 
   hub-service:
+    image: ${IMAGE_REGISTRY:-ghcr.io/umgabrielcarvalho/iomt-platform}/hub-service:${IMAGE_TAG:-v4.0.0}
     restart: always
+    logging: *default-logging
+    secrets:
+      - postgres_password
+      - jwt_secret
+      - mqtt_hub_pass
     environment:
       SPRING_PROFILES_ACTIVE: prod
       SPRING_FLYWAY_LOCATIONS: classpath:db/migration
+      MQTT_BROKER_URL: ssl://mosquitto:8883
+      AUTH_OPEN_REGISTRATION: "false"
+      AUTH_COOKIE_SECURE: "true"
+      CORS_ALLOWED_ORIGINS: https://${DOMAIN:-localhost}
+    ports: !reset []
     deploy:
       resources:
         limits:
           memory: 1024M
 
   web-dashboard:
+    image: ${IMAGE_REGISTRY:-ghcr.io/umgabrielcarvalho/iomt-platform}/web-dashboard:${IMAGE_TAG:-v4.0.0}
     restart: always
+    logging: *default-logging
+    ports: !reset []
     deploy:
       resources:
         limits:
           memory: 128M
+
+  reverse-proxy:
+    image: caddy:2.9.1-alpine
+    restart: always
+    logging: *default-logging
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      hub-service:
+        condition: service_healthy
+      web-dashboard:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    networks:
+      - smart_scale_net
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  jwt_secret:
+    file: ./secrets/jwt_secret.txt
+  mqtt_hub_pass:
+    file: ./secrets/mqtt_hub_pass.txt
+  mqtt_device_pass:
+    file: ./secrets/mqtt_device_pass.txt
+  mqtt_health_pass:
+    file: ./secrets/mqtt_health_pass.txt
+
+volumes:
+  caddy_data:
+  caddy_config:

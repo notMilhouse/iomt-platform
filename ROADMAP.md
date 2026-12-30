@@ -21,7 +21,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
   - `web-dashboard` (`npm ci && npm run build && npm test`)
   - `face-inference`, `edge/simulator`, and `edge/builder` (`pytest`)
   - `edge/firmware` native host unit tests (`test_host/`)
-- [ ] **Production Deployment Profile**: `docker-compose.prod.yml` with TLS termination, secret management, pinned image tags, and backup scripts
+- [x] **Production Deployment Profile**: `docker-compose.prod.yml` with TLS termination, secret management, pinned image tags, and backup scripts
 - [ ] **Container Registry Publishing**: Publish versioned images to GHCR on git tag pushes
 
 ---
@@ -42,3 +42,9 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 - [ ] **Reproducible Benchmark Suite**: End-to-end latency, MQTT throughput, and `pgvector` HNSW recall/QPS benchmarks across simulated cluster sizes (10, 100, 1,000+ modules)
 - [ ] **Draft Paper 1**: Privacy-by-Design Edge Biometric Extraction on Constrained Microcontrollers (ESP32-S3)
 - [ ] **Draft Paper 2**: Comparative Storage Evaluation for Hierarchical IoMT Telemetry (PostgreSQL vs. TimescaleDB vs. Cassandra/ScyllaDB)
+
+---
+
+## Proposed
+
+- [ ] **Runtime `*_FILE` Secret Loading**: Update `prod/fog/init-auth.sh` and `HubService` Spring configuration to read mounted Docker secrets from `/run/secrets/*` (`POSTGRES_PASSWORD_FILE`, `JWT_SECRET_FILE`, `MQTT_*_PASS_FILE`) directly without requiring env var fallbacks

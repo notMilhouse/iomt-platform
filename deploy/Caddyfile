@@ -1,0 +1,27 @@
+# Production TLS termination & reverse proxy configuration for iomt-platform.
+# Set DOMAIN in .env (e.g. iomt.example.com) for automatic Let's Encrypt HTTPS.
+# When DOMAIN=localhost, Caddy issues a local internal TLS certificate.
+
+{$DOMAIN:localhost} {
+	encode gzip zstd
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	handle /api/* {
+		reverse_proxy hub-service:8080
+	}
+
+	handle /actuator/health {
+		reverse_proxy hub-service:8080
+	}
+
+	handle {
+		reverse_proxy web-dashboard:80
+	}
+}
