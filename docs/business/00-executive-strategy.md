@@ -44,8 +44,11 @@ flowchart LR
 
 ---
 
-## 5. Primary Beachhead & Expansion
+## 5. Vertical-Agnostic Positioning
 
-- **Primary Wedge — Hospitals & Clinics:** Direct continuity from the Bachelor's thesis smart-scale & biometric privacy work; strong demand for on-premise/local-first data governance and multi-room ward rollups.
-- **Secondary — Factories / Industrial:** Reuse the exact same `SITE → BUILDING → LINE → STATION → MODULE` topology and automation rules engine for vibration, temperature, energy, and threshold-driven alerts/actuators.
-- **Tertiary — Livestock & Agriculture:** Battery/solar-friendly edge modules + barn/greenhouse/field cluster rollups (temperature, humidity, weight, feed/water levels) with automated ventilation/irrigation triggers.
+All target environments are treated as **first-class, peer-level vertical bundles** built on the exact same core domain model (`Site → Zone → Cluster → Module`):
+- **Healthcare (Hospitals & Clinics):** Multi-room/ward monitoring, local-first biometric privacy, strict auditability, and threshold alerts.
+- **Industrial (Factories & Warehouses):** Line/station telemetry (vibration, temperature, power), shift rollups, and MQTT-driven actuator commands.
+- **Agriculture & Livestock:** Barn/greenhouse/field cluster rollups (environment, water/feed, weight), offline resilience, and automated ventilation/irrigation triggers.
+
+No single vertical is hardcoded into the core platform; domain differences live strictly in declarative manifests, SDUI presets, and rule packs.

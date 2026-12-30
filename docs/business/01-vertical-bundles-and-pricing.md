@@ -13,7 +13,7 @@ Each vertical bundle packages the **same core `iomt-platform` binary** with vert
 
 | Vertical | Bundle ID | Topology Hierarchy Example | Core Metrics | Key Automations | Governance Focus |
 |---|---|---|---|---|---|
-| **Hospitals & Clinics** *(Primary Wedge)* | `hospital-ward` | `SITE → BUILDING → FLOOR → WARD → ROOM` | `WEIGHT_KG`, `SPO2_PCT`, `BP_SYS_MMHG`, `BP_DIA_MMHG`, `TEMP_C` | Low SpO2 alert, offline device escalation, unassigned reading review | Immutable audit log, strict RBAC, local-first biometric privacy |
+| **Hospitals & Clinics** | `hospital-ward` | `SITE → BUILDING → FLOOR → WARD → ROOM` | `WEIGHT_KG`, `SPO2_PCT`, `BP_SYS_MMHG`, `BP_DIA_MMHG`, `TEMP_C` | Low SpO2 alert, offline device escalation, unassigned reading review | Immutable audit log, strict RBAC, local-first biometric privacy |
 | **Factories & Industrial** | `factory-floor` | `SITE → BUILDING → FLOOR → LINE → STATION` | `TEMP_C`, `VIBRATION_RMS`, `POWER_KW`, `HUMIDITY_PCT` | Overheat shutdown/command via MQTT, shift KPI rollups, maintenance alerts | Operator/admin separation, change audit trail, long-term trend retention |
 | **Livestock & Agriculture** | `livestock-barn` | `SITE → ZONE → BARN → PEN` | `TEMP_C`, `HUMIDITY_PCT`, `NH3_PPM`, `WEIGHT_KG`, `WATER_L` | Heat-stress fan trigger, low water alert, daily weight-gain tracking | Multi-site visibility, offline resilience, simple mobile-first SDUI |
 
