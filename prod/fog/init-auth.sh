@@ -8,12 +8,35 @@ TLS_CA_FILE="/mosquitto/certs/ca.crt"
 TLS_CERT_FILE="/mosquitto/certs/mosquitto.crt"
 TLS_KEY_FILE="/mosquitto/certs/mosquitto.key"
 
+file_env() {
+    var="$1"
+    file_var="${var}_FILE"
+    eval "val=\${$var:-}"
+    eval "file_val=\${$file_var:-}"
+    if [ -n "$val" ] && [ -n "$file_val" ]; then
+        echo "[init-auth] ERROR: both $var and $file_var are set (mutually exclusive)." >&2
+        exit 1
+    fi
+    if [ -n "$file_val" ]; then
+        if [ ! -f "$file_val" ]; then
+            echo "[init-auth] ERROR: secret file $file_val for $file_var does not exist." >&2
+            exit 1
+        fi
+        val="$(cat "$file_val")"
+        export "$var=$val"
+    fi
+}
+
+file_env MQTT_HUB_PASS
+file_env MQTT_DEVICE_PASS
+file_env MQTT_HEALTH_PASS
+
 : "${MQTT_HUB_USER:?MQTT_HUB_USER must be set}"
-: "${MQTT_HUB_PASS:?MQTT_HUB_PASS must be set}"
+: "${MQTT_HUB_PASS:?MQTT_HUB_PASS or MQTT_HUB_PASS_FILE must be set}"
 : "${MQTT_DEVICE_USER:?MQTT_DEVICE_USER must be set}"
-: "${MQTT_DEVICE_PASS:?MQTT_DEVICE_PASS must be set}"
+: "${MQTT_DEVICE_PASS:?MQTT_DEVICE_PASS or MQTT_DEVICE_PASS_FILE must be set}"
 : "${MQTT_HEALTH_USER:?MQTT_HEALTH_USER must be set}"
-: "${MQTT_HEALTH_PASS:?MQTT_HEALTH_PASS must be set}"
+: "${MQTT_HEALTH_PASS:?MQTT_HEALTH_PASS or MQTT_HEALTH_PASS_FILE must be set}"
 
 mkdir -p /mosquitto/data
 
