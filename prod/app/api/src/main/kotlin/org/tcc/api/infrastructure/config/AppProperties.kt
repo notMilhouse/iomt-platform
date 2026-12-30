@@ -54,3 +54,17 @@ data class MqttProperties(
     val truststorePath: String = "",
     val truststorePassword: String = ""
 )
+
+@ConfigurationProperties(prefix = "app.storage")
+data class StorageProperties(
+    val timeseries: String = "postgres",
+    val cassandra: CassandraProperties = CassandraProperties()
+)
+
+data class CassandraProperties(
+    val contactPoints: List<String> = listOf("127.0.0.1"),
+    val port: Int = 9042,
+    val localDatacenter: String = "datacenter1",
+    val keyspace: String = "iomt_telemetry",
+    val consistencyLevel: String = "LOCAL_QUORUM"
+)

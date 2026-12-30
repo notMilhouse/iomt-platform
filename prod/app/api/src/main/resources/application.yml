@@ -71,3 +71,5 @@ app:
     iomt-status-topic: iomt/v1/clusters/+/modules/+/status
     truststore-path: ${MQTT_TRUSTSTORE_PATH:}
     truststore-password: ${MQTT_TRUSTSTORE_PASSWORD:}
+  storage:
+    timeseries: ${APP_STORAGE_TIMESERIES:postgres}

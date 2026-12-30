@@ -1,6 +1,7 @@
 package org.tcc.api.infrastructure.persistence.adapter
 
 import jakarta.persistence.criteria.Predicate
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.data.domain.Sort
 import org.springframework.data.jpa.domain.Specification
 import org.springframework.stereotype.Component
@@ -37,6 +38,7 @@ class JPAUnassignedMeasurementRepository(
 }
 
 @Component
+@ConditionalOnProperty(name = ["app.storage.timeseries"], havingValue = "postgres", matchIfMissing = true)
 class JPAHealthMetricRepository(
     private val springDataRepository: SpringDataHealthMetricRepository
 ) : HealthMetricRepository {

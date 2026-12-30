@@ -32,7 +32,7 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 - [x] **Flyway Migration (`V6__hierarchical_topology.sql`)**: Add `parent_id`, `node_type`, and materialized `path` to `cluster`
 - [x] **Hierarchical REST API**: Create/list/update/tree endpoints for zones & clusters with recursive rollup queries
 - [x] **Multi-Cluster Simulator**: Simulate hospital-scale hierarchies (`site → floor → room → modules`) publishing over `iomt/v1`
-- [ ] **Optional High-Throughput Time-Series Adapter**: Add opt-in Cassandra/ScyllaDB Spring profile (`app.storage.timeseries=cassandra`) when multi-hospital write rates exceed single-node PostgreSQL/TimescaleDB capacity
+- [x] **Optional High-Throughput Time-Series Adapter**: Add opt-in Cassandra/ScyllaDB Spring profile (`app.storage.timeseries=cassandra`) when multi-hospital write rates exceed single-node PostgreSQL/TimescaleDB capacity
 - [ ] **Dashboard Topology Tree View**: Interactive tree explorer (`Site → Floor → Room → Modules`) in `web-dashboard`
 
 ---
@@ -48,3 +48,4 @@ This roadmap tracks upcoming engineering, release, deployment, and research task
 ## Proposed
 
 - [ ] **Runtime `*_FILE` Secret Loading**: Update `prod/fog/init-auth.sh` and `HubService` Spring configuration to read mounted Docker secrets from `/run/secrets/*` (`POSTGRES_PASSWORD_FILE`, `JWT_SECRET_FILE`, `MQTT_*_PASS_FILE`) directly without requiring env var fallbacks
+- [ ] **Live Cassandra/ScyllaDB Driver Implementation**: Add a concrete `CqlSession`-backed `CassandraMetricStore` (optional Gradle dependency/profile) and Testcontainers ScyllaDB integration test when write rates exceed single-node PostgreSQL/TimescaleDB capacity

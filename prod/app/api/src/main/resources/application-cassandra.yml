@@ -1,0 +1,9 @@
+app:
+  storage:
+    timeseries: cassandra
+    cassandra:
+      contact-points: ${CASSANDRA_CONTACT_POINTS:127.0.0.1}
+      port: ${CASSANDRA_PORT:9042}
+      local-datacenter: ${CASSANDRA_LOCAL_DATACENTER:datacenter1}
+      keyspace: ${CASSANDRA_KEYSPACE:iomt_telemetry}
+      consistency-level: ${CASSANDRA_CONSISTENCY_LEVEL:LOCAL_QUORUM}
